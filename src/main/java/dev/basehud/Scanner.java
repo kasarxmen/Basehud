@@ -50,7 +50,7 @@ public final class Scanner {
 	private static final Set<String> ENTITIES = Set.of(
 			"hopper_minecart", "chest_minecart", "tnt_minecart", "furnace_minecart", "armor_stand",
 			"item_frame", "glow_item_frame", "painting", "end_crystal", "villager", "zombie_villager",
-			"iron_golem", "horse", "donkey", "mule", "llama", "trader_llama", "item");
+			"iron_golem");
 
 	private static final Set<String> PETS = Set.of("wolf", "cat", "parrot");
 
