@@ -42,7 +42,8 @@ public final class Scanner {
 		public final List<Target> targets = new ArrayList<>();
 	}
 
-	public record Target(String name, double dist, double x, double y, double z) {}
+	/** Center (x, y, z) and half sizes: hw = half width (x and z), hh = half height. */
+	public record Target(String id, String name, double dist, double x, double y, double z, double hw, double hh) {}
 
 	/** Block entity registry paths we care about. trial_spawner and vault are deliberately NOT here. */
 	private static final Set<String> BLOCK_ENTITIES = Set.of(
@@ -88,7 +89,7 @@ public final class Scanner {
 					BlockPos p = be.getBlockPos();
 					double dist = Math.sqrt(player.distanceToSqr(p.getX() + 0.5, p.getY() + 0.5, p.getZ() + 0.5));
 					add(r.blockEntities, id, dist, p);
-					target(r, id, dist, p.getX() + 0.5, p.getY() + 0.5, p.getZ() + 0.5);
+					target(r, id, dist, p.getX() + 0.5, p.getY() + 0.5, p.getZ() + 0.5, 0.5, 0.5);
 				}
 			}
 		}
@@ -108,7 +109,8 @@ public final class Scanner {
 			if (group == null) continue;
 			double ed = e.distanceTo(player);
 			add(r.entities, group, ed, e.blockPosition());
-			target(r, group, ed, e.getX(), e.getY() + e.getBbHeight() / 2.0, e.getZ());
+			target(r, group, ed, e.getX(), e.getY() + e.getBbHeight() / 2.0, e.getZ(),
+					Math.max(0.2, e.getBbWidth() / 2.0), Math.max(0.2, e.getBbHeight() / 2.0));
 		}
 
 		r.targets.sort(Comparator.comparingDouble(Target::dist));
@@ -119,11 +121,11 @@ public final class Scanner {
 		result = r;
 	}
 
-	private static void target(Result r, String id, double dist, double x, double y, double z) {
+	private static void target(Result r, String id, double dist, double x, double y, double z, double hw, double hh) {
 		if (dist > Config.proximityRange) return;
 		if (Config.hiddenTypes.contains(id)) return;
 		if (!Config.proximityTypes.isEmpty() && !Config.proximityTypes.contains(id)) return;
-		r.targets.add(new Target(pretty(id), dist, x, y, z));
+		r.targets.add(new Target(id, pretty(id), dist, x, y, z, hw, hh));
 	}
 
 	private static void add(Map<String, Group> map, String id, double dist, BlockPos pos) {
