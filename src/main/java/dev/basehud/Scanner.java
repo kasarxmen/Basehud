@@ -38,7 +38,11 @@ public final class Scanner {
 		public final Map<String, Group> blockEntities = new HashMap<>();
 		public final Map<String, Group> entities = new HashMap<>();
 		public Group spawners, armorStands, hopperMinecarts;
+		/** Every tracked thing inside proximityRange (nearest first, max 40) for the on-screen markers. */
+		public final List<Target> targets = new ArrayList<>();
 	}
+
+	public record Target(String name, double dist, double x, double y, double z) {}
 
 	/** Block entity registry paths we care about. trial_spawner and vault are deliberately NOT here. */
 	private static final Set<String> BLOCK_ENTITIES = Set.of(
@@ -84,6 +88,7 @@ public final class Scanner {
 					BlockPos p = be.getBlockPos();
 					double dist = Math.sqrt(player.distanceToSqr(p.getX() + 0.5, p.getY() + 0.5, p.getZ() + 0.5));
 					add(r.blockEntities, id, dist, p);
+					target(r, id, dist, p.getX() + 0.5, p.getY() + 0.5, p.getZ() + 0.5);
 				}
 			}
 		}
@@ -101,13 +106,24 @@ public final class Scanner {
 				group = "named_mob";
 			}
 			if (group == null) continue;
-			add(r.entities, group, e.distanceTo(player), e.blockPosition());
+			double ed = e.distanceTo(player);
+			add(r.entities, group, ed, e.blockPosition());
+			target(r, group, ed, e.getX(), e.getY() + e.getBbHeight() / 2.0, e.getZ());
 		}
 
+		r.targets.sort(Comparator.comparingDouble(Target::dist));
+		while (r.targets.size() > 40) r.targets.remove(r.targets.size() - 1);
 		r.spawners = r.blockEntities.get("mob_spawner");
 		r.armorStands = r.entities.get("armor_stand");
 		r.hopperMinecarts = r.entities.get("hopper_minecart");
 		result = r;
+	}
+
+	private static void target(Result r, String id, double dist, double x, double y, double z) {
+		if (dist > Config.proximityRange) return;
+		if (Config.hiddenTypes.contains(id)) return;
+		if (!Config.proximityTypes.isEmpty() && !Config.proximityTypes.contains(id)) return;
+		r.targets.add(new Target(pretty(id), dist, x, y, z));
 	}
 
 	private static void add(Map<String, Group> map, String id, double dist, BlockPos pos) {
