@@ -178,7 +178,7 @@ public final class HudRenderer {
 							   int bg, int fg, int x, int y, int w) {
 		if (gr == null || gr.count == 0) return false;
 		box(g, x, y, w, 13, 0xC0000000 | (bg & 0xFFFFFF), fg);
-		String text = String.format(Locale.ROOT, "! %s \u2022 %.0f blocks away (%d pcs)", label, gr.nearest, gr.count);
+		String text = String.format(Locale.ROOT, "! %s \u2022 %.0f blocks away (%d pcs) \u2022 %s", label, gr.nearest, gr.count, dir(gr.nearestPos));
 		g.text(font, text, x + 6, y + 3, 0xFFFFFFFF, false);
 		return true;
 	}
@@ -239,7 +239,7 @@ public final class HudRenderer {
 
 		int lines = Math.min(3, hits.size());
 		box(g, x, y, w, 8 + lines * 10, urgent ? 0xE0B00000 : 0xD0802020, 0xFFFF5555);
-		g.text(font, String.format(Locale.ROOT, "WARNING: %s %.0f blocks away", hits.get(best)[0], d), x + 6, y + 4, WHITE, false);
+		g.text(font, String.format(Locale.ROOT, "WARNING: %s %.0f blocks away - %s", hits.get(best)[0], d, hits.get(best)[1]), x + 6, y + 4, WHITE, false);
 		// next closest
 		boolean[] used = new boolean[hits.size()];
 		used[best] = true;
@@ -247,7 +247,7 @@ public final class HudRenderer {
 			int nb = -1;
 			for (int i = 0; i < hits.size(); i++) if (!used[i] && (nb < 0 || dists.get(i) < dists.get(nb))) nb = i;
 			used[nb] = true;
-			g.text(font, String.format(Locale.ROOT, "%s %.0f blocks", hits.get(nb)[0], dists.get(nb)), x + 6, y + 4 + line * 10, LIGHT, false);
+			g.text(font, String.format(Locale.ROOT, "%s %.0f blocks - %s", hits.get(nb)[0], dists.get(nb), hits.get(nb)[1]), x + 6, y + 4 + line * 10, LIGHT, false);
 		}
 		return urgent;
 	}
@@ -257,7 +257,7 @@ public final class HudRenderer {
 			if (Config.hiddenTypes.contains(gr.id)) continue;
 			if (!Config.proximityTypes.isEmpty() && !Config.proximityTypes.contains(gr.id)) continue;
 			if (gr.nearest <= Config.proximityRange) {
-				hits.add(new String[]{gr.name});
+				hits.add(new String[]{gr.name, dir(gr.nearestPos)});
 				dists.add(gr.nearest);
 			}
 		}
@@ -280,3 +280,23 @@ public final class HudRenderer {
 		mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_PLING.value(), urgent ? 1.6f : 0.8f, VOLUME));
 	}
 }
+	
+    /** Direction of a position relative to where the player looks, e.g. "front-left (NW), below". */
+	private static String dir(BlockPos p) {
+		Minecraft mc = Minecraft.getInstance();
+		if (mc.player == null) return "";
+		double dx = p.getX() + 0.5 - mc.player.getX();
+		double dz = p.getZ() + 0.5 - mc.player.getZ();
+		double dy = p.getY() - mc.player.getY();
+		double targetYaw = Math.toDegrees(Math.atan2(-dx, dz));
+		double rel = targetYaw - mc.player.getYRot();
+		rel = ((rel % 360) + 540) % 360 - 180;
+		String[] relNames = {"ahead", "front-right", "right", "back-right", "behind", "back-left", "left", "front-left"};
+		String[] compass = {"S", "SW", "W", "NW", "N", "NE", "E", "SE"};
+		int ri = (int) Math.floorMod(Math.round(rel / 45.0), 8L);
+		int ci = (int) Math.floorMod(Math.round(targetYaw / 45.0), 8L);
+		String s = relNames[ri] + " (" + compass[ci] + ")";
+		if (dy > 4) s += ", above";
+		else if (dy < -4) s += ", below";
+		return s;
+	}
