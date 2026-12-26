@@ -269,6 +269,6 @@ public final class HudRenderer {
 		long cd = urgent ? Config.urgentCooldownMs : Config.soundCooldownMs;
 		if (now - lastSoundMs < cd) return;
 		lastSoundMs = now;
-		mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_PLING, urgent ? 1.6f : 0.8f, 1.0f));
+		mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_PLING.value(), urgent ? 1.6f : 0.8f, 1.0f));
 	}
 }
