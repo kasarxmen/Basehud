@@ -34,7 +34,10 @@ public final class HudRenderer {
 	private static final int PANEL_H = 14 + PIE_ROWS * ROW_H + 6;
 
 	private static long lastSoundMs = 0;
-
+	
+	private static final float SCALE = 0.75f;
+	private static final float VOLUME = 0.3f;
+	
 	private HudRenderer() {}
 
 	public static void extract(GuiGraphicsExtractor g, DeltaTracker delta) {
@@ -44,12 +47,15 @@ public final class HudRenderer {
 		Scanner.tick(mc);
 		Scanner.Result res = Scanner.result;
 
-		int screenW = mc.getWindow().getGuiScaledWidth();
+		int screenW = (int) (mc.getWindow().getGuiScaledWidth() / SCALE);
 		int panelW = Math.min(190, (screenW - 16) / 2);
 		int totalW = panelW * 2 + 4;
-		int x0 = (screenW - totalW) / 2 + Config.offsetX;
+		int x0 = 4 + Config.offsetX;
 		int y = Config.offsetY;
 
+		g.pose().pushMatrix();
+		g.pose().scale(SCALE, SCALE);
+		
 		// Pie panels
 		panel(g, font, "Block Entities", Scanner.sorted(res.blockEntities), x0, y, panelW);
 		panel(g, font, "Entities", Scanner.sorted(res.entities), x0 + panelW + 4, y, panelW);
@@ -70,6 +76,8 @@ public final class HudRenderer {
 
 		// Proximity warning
 		boolean urgent = proximity(g, font, res, x0, y + 3, totalW);
+
+				g.pose().popMatrix();
 
 		if (urgent || priority) sound(mc, urgent);
 	}
@@ -269,6 +277,6 @@ public final class HudRenderer {
 		long cd = urgent ? Config.urgentCooldownMs : Config.soundCooldownMs;
 		if (now - lastSoundMs < cd) return;
 		lastSoundMs = now;
-		mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_PLING.value(), urgent ? 1.6f : 0.8f, 1.0f));
+		mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_PLING.value(), urgent ? 1.6f : 0.8f, VOLUME));
 	}
 }
