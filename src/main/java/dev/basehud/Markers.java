@@ -7,11 +7,20 @@ import net.minecraft.world.phys.Vec3;
 
 import java.util.Locale;
 
-/** Glowing on-screen markers (through walls) and edge arrows for tracked things that are nearby. */
+/** Glowing 3D cubes around nearby targets (through walls), item icons and edge arrows. */
 public final class Markers {
 	private static final int MAX_ARROWS = 6;
+	private static final int CUBE_MAX = 10;
+	private static final double NEAR = 0.05;
 
 	private Markers() {}
+
+	/** Camera for this frame. */
+	private static final class Cam {
+		Vec3 eye;
+		double fx, fy, fz, rx, ry, rz, ux, uy, uz, tanHalf, aspect;
+		int w, h;
+	}
 
 	/** Red when very close, yellow when close, blue otherwise (RGB only). */
 	private static int color(double dist) {
@@ -24,82 +33,211 @@ public final class Markers {
 		return (Math.max(0, Math.min(255, alpha)) << 24) | (rgb & 0xFFFFFF);
 	}
 
+	private static int mix(int a, int b, double t) {
+		int r = (int) (((a >> 16) & 255) * (1 - t) + ((b >> 16) & 255) * t);
+		int gr = (int) (((a >> 8) & 255) * (1 - t) + ((b >> 8) & 255) * t);
+		int bl = (int) ((a & 255) * (1 - t) + (b & 255) * t);
+		return (r << 16) | (gr << 8) | bl;
+	}
+
 	public static void draw(GuiGraphicsExtractor g, Minecraft mc, Scanner.Result res) {
 		if (res.targets.isEmpty() || mc.player == null) return;
 		Font font = mc.font;
-		int w = mc.getWindow().getGuiScaledWidth();
-		int h = mc.getWindow().getGuiScaledHeight();
 
-		Vec3 eye = mc.player.getEyePosition();
+		Cam c = new Cam();
+		c.w = mc.getWindow().getGuiScaledWidth();
+		c.h = mc.getWindow().getGuiScaledHeight();
+		c.eye = mc.player.getEyePosition();
 		double yaw = Math.toRadians(mc.player.getYRot());
 		double pitch = Math.toRadians(mc.player.getXRot());
-		// forward, right, up vectors of the camera (Minecraft: yaw 0 = south, 90 = west)
-		double fx = -Math.sin(yaw) * Math.cos(pitch), fy = -Math.sin(pitch), fz = Math.cos(yaw) * Math.cos(pitch);
-		double rx = -Math.cos(yaw), ry = 0, rz = -Math.sin(yaw);
-		double ux = ry * fz - rz * fy, uy = rz * fx - rx * fz, uz = rx * fy - ry * fx;
-		double tanHalf = Math.tan(Math.toRadians(mc.options.fov().get()) / 2.0);
-		double aspect = (double) w / h;
-		double pulse = 0.65 + 0.35 * Math.sin(System.currentTimeMillis() / 200.0);
+		// forward, right, up vectors (Minecraft: yaw 0 = south, 90 = west)
+		c.fx = -Math.sin(yaw) * Math.cos(pitch);
+		c.fy = -Math.sin(pitch);
+		c.fz = Math.cos(yaw) * Math.cos(pitch);
+		c.rx = -Math.cos(yaw);
+		c.ry = 0;
+		c.rz = -Math.sin(yaw);
+		c.ux = c.ry * c.fz - c.rz * c.fy;
+		c.uy = c.rz * c.fx - c.rx * c.fz;
+		c.uz = c.rx * c.fy - c.ry * c.fx;
+		c.tanHalf = Math.tan(Math.toRadians(mc.options.fov().get()) / 2.0);
+		c.aspect = (double) c.w / c.h;
 
-		int arrows = 0;
+		long now = System.currentTimeMillis();
+		double pulse = 0.65 + 0.35 * Math.sin(now / 200.0);
+		double fast = 0.5 + 0.5 * Math.sin(now / 110.0);
+
+		int cubes = 0, arrows = 0;
 		for (Scanner.Target t : res.targets) {
-			double dx = t.x() - eye.x, dy = t.y() - eye.y, dz = t.z() - eye.z;
-			double cx = dx * rx + dy * ry + dz * rz;
-			double cy = dx * ux + dy * uy + dz * uz;
-			double cz = dx * fx + dy * fy + dz * fz;
-			int rgb = color(t.dist());
-			String label = String.format(Locale.ROOT, "%s %.0fm", t.name(), t.dist());
+			boolean spawner = t.id().equals("mob_spawner");
+			int rgb = spawner ? mix(0xFF2A2A, 0xFFB020, fast) : color(t.dist());
+			String dist = String.format(Locale.ROOT, spawner ? "! %.0fm !" : "%.0fm", t.dist());
 
-			boolean visible = false;
-			if (cz > 0.1) {
-				double nx = cx / (cz * tanHalf * aspect);
-				double ny = cy / (cz * tanHalf);
-				if (Math.abs(nx) <= 0.98 && Math.abs(ny) <= 0.98) {
-					int sx = (int) (w / 2.0 * (1 + nx));
-					int sy = (int) (h / 2.0 * (1 - ny));
-					int half = Math.max(4, Math.min(16, (int) (90 / Math.max(t.dist(), 3)) + 3));
-					glowBox(g, sx, sy, half, rgb, pulse);
-					g.text(font, label, sx - font.width(label) / 2, sy + half + 6, argb(255, rgb), true);
-					visible = true;
+			// 1) glowing cube around the block / entity
+			if (spawner || cubes < CUBE_MAX) {
+				int[] bb = {Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE};
+				if (spawner) drawCube(g, c, t, 1.45, rgb, pulse * 0.8, 2, 5, new int[4]); // outer aura
+				boolean drawn = drawCube(g, c, t, 1.0, rgb, spawner ? fast : pulse, spawner ? 3 : 2, spawner ? 9 : 6, bb);
+				if (drawn) {
+					cubes++;
+					g.fill(bb[0], bb[1], bb[2], bb[3], argb(spawner ? (int) (25 + 45 * fast) : 14, rgb));
+					int mx = (bb[0] + bb[2]) / 2;
+					float scale = spawner ? 1.5f : 1.0f;
+					int iconY = Math.max(2, bb[1] - (int) (16 * scale) - 12);
+					if (spawner && iconY > 2) beam(g, mx, iconY, rgb, fast);
+					label(g, font, t, mx, iconY, scale, dist, rgb);
+					continue;
 				}
 			}
-			if (!visible && arrows < MAX_ARROWS) {
+
+			// 2) center of the target in camera space
+			double dx = t.x() - c.eye.x, dy = t.y() - c.eye.y, dz = t.z() - c.eye.z;
+			double cx = dx * c.rx + dy * c.ry + dz * c.rz;
+			double cy = dx * c.ux + dy * c.uy + dz * c.uz;
+			double cz = dx * c.fx + dy * c.fy + dz * c.fz;
+
+			// 3) far target that is on screen: dot + icon
+			if (cz > 0.1) {
+				double nx = cx / (cz * c.tanHalf * c.aspect);
+				double ny = cy / (cz * c.tanHalf);
+				if (Math.abs(nx) <= 0.98 && Math.abs(ny) <= 0.98) {
+					int sx = (int) (c.w / 2.0 * (1 + nx));
+					int sy = (int) (c.h / 2.0 * (1 - ny));
+					g.fill(sx - 1, sy - 1, sx + 2, sy + 2, argb(255, rgb));
+					label(g, font, t, sx, sy - 24, 1.0f, dist, rgb);
+					continue;
+				}
+			}
+
+			// 4) off screen: arrow at the screen edge
+			if (arrows < MAX_ARROWS) {
 				arrows++;
-				double ax = cx, ay = -cy; // screen direction, y grows downwards
+				double ax = cx, ay = -cy;
 				double len = Math.hypot(ax, ay);
 				if (len < 1e-6) { ax = 0; ay = 1; len = 1; }
 				ax /= len;
 				ay /= len;
 				int m = 24;
-				double kx = ax == 0 ? Double.MAX_VALUE : (w / 2.0 - m) / Math.abs(ax);
-				double ky = ay == 0 ? Double.MAX_VALUE : (h / 2.0 - m) / Math.abs(ay);
+				double kx = ax == 0 ? Double.MAX_VALUE : (c.w / 2.0 - m) / Math.abs(ax);
+				double ky = ay == 0 ? Double.MAX_VALUE : (c.h / 2.0 - m) / Math.abs(ay);
 				double k = Math.min(kx, ky);
-				int px = (int) (w / 2.0 + ax * k);
-				int py = (int) (h / 2.0 + ay * k);
+				int px = (int) (c.w / 2.0 + ax * k);
+				int py = (int) (c.h / 2.0 + ay * k);
 				triangle(g, px, py, ax, ay, 12, argb((int) (80 * pulse), rgb));
 				triangle(g, px, py, ax, ay, 9, argb(255, rgb));
-				int lw = font.width(label);
-				int lx = Math.max(2, Math.min(w - lw - 2, px - (int) (ax * 26) - lw / 2));
-				int ly = Math.max(2, Math.min(h - 10, py - (int) (ay * 20) - 4));
-				g.text(font, label, lx, ly, argb(255, rgb), true);
+				int lx = Math.max(12, Math.min(c.w - 12, px - (int) (ax * 30)));
+				int ly = Math.max(2, Math.min(c.h - 34, py - (int) (ay * 26) - 14));
+				label(g, font, t, lx, ly, 1.0f, dist, rgb);
 			}
 		}
 	}
 
-	private static void glowBox(GuiGraphicsExtractor g, int cx, int cy, int half, int rgb, double pulse) {
-		g.fill(cx - half, cy - half, cx + half, cy + half, argb(40, rgb));
-		for (int i = 3; i >= 1; i--) {
-			int e = i * 2;
-			outline(g, cx - half - e, cy - half - e, cx + half + e, cy + half + e, 2, argb((int) (90 * pulse / i), rgb));
-		}
-		outline(g, cx - half, cy - half, cx + half, cy + half, 1, argb(255, rgb));
+	/** Item picture with the distance under it (or name + distance if icons are not available). */
+	private static void label(GuiGraphicsExtractor g, Font font, Scanner.Target t, int mx, int iconY,
+							  float scale, String dist, int rgb) {
+		boolean icon = Icons.draw(g, t.id(), mx - (int) (8 * scale), iconY, scale);
+		String text = icon ? dist : t.name() + " " + dist;
+		int ty = iconY + (icon ? (int) (16 * scale) + 1 : 0);
+		g.text(font, text, mx - font.width(text) / 2, ty, argb(255, rgb), true);
 	}
 
-	private static void outline(GuiGraphicsExtractor g, int x1, int y1, int x2, int y2, int t, int argb) {
-		g.fill(x1, y1, x2, y1 + t, argb);
-		g.fill(x1, y2 - t, x2, y2, argb);
-		g.fill(x1, y1 + t, x1 + t, y2 - t, argb);
-		g.fill(x2 - t, y1 + t, x2, y2 - t, argb);
+	/** Light beam from the top of the screen down to the spawner icon. */
+	private static void beam(GuiGraphicsExtractor g, int mx, int iconY, int rgb, double fast) {
+		g.fill(mx - 6, 0, mx + 6, iconY, argb(14, rgb));
+		g.fill(mx - 2, 0, mx + 3, iconY, argb((int) (50 + 80 * fast), rgb));
+	}
+
+	// ---------- 3D cube ----------
+
+	/** Draws the 12 edges of a box around the target. Returns true if any part is on screen. */
+	private static boolean drawCube(GuiGraphicsExtractor g, Cam c, Scanner.Target t, double scale, int rgb,
+									double pulse, int core, int glow, int[] bbox) {
+		double[][] p = new double[8][3];
+		for (int i = 0; i < 8; i++) {
+			double wx = t.x() + ((i & 4) != 0 ? 1 : -1) * t.hw() * scale;
+			double wy = t.y() + ((i & 2) != 0 ? 1 : -1) * t.hh() * scale;
+			double wz = t.z() + ((i & 1) != 0 ? 1 : -1) * t.hw() * scale;
+			double dx = wx - c.eye.x, dy = wy - c.eye.y, dz = wz - c.eye.z;
+			p[i][0] = dx * c.rx + dy * c.ry + dz * c.rz;
+			p[i][1] = dx * c.ux + dy * c.uy + dz * c.uz;
+			p[i][2] = dx * c.fx + dy * c.fy + dz * c.fz;
+		}
+		boolean drawn = false;
+		for (int i = 0; i < 8; i++) {
+			for (int bit = 1; bit <= 4; bit <<= 1) {
+				if ((i & bit) != 0) continue;
+				drawn |= edge(g, c, p[i], p[i | bit], rgb, pulse, core, glow, bbox);
+			}
+		}
+		return drawn;
+	}
+
+	private static boolean edge(GuiGraphicsExtractor g, Cam c, double[] a, double[] b, int rgb, double pulse,
+								int core, int glow, int[] bbox) {
+		double ax = a[0], ay = a[1], az = a[2], bx = b[0], by = b[1], bz = b[2];
+		if (az < NEAR && bz < NEAR) return false;
+		if (az < NEAR) {
+			double k = (NEAR - az) / (bz - az);
+			ax += (bx - ax) * k;
+			ay += (by - ay) * k;
+			az = NEAR;
+		} else if (bz < NEAR) {
+			double k = (NEAR - bz) / (az - bz);
+			bx += (ax - bx) * k;
+			by += (ay - by) * k;
+			bz = NEAR;
+		}
+		double x1 = c.w / 2.0 * (1 + ax / (az * c.tanHalf * c.aspect));
+		double y1 = c.h / 2.0 * (1 - ay / (az * c.tanHalf));
+		double x2 = c.w / 2.0 * (1 + bx / (bz * c.tanHalf * c.aspect));
+		double y2 = c.h / 2.0 * (1 - by / (bz * c.tanHalf));
+		double[] s = clip(x1, y1, x2, y2, c.w, c.h);
+		if (s == null) return false;
+
+		bbox[0] = Math.min(bbox[0], (int) Math.min(s[0], s[2]));
+		bbox[1] = Math.min(bbox[1], (int) Math.min(s[1], s[3]));
+		bbox[2] = Math.max(bbox[2], (int) Math.max(s[0], s[2]));
+		bbox[3] = Math.max(bbox[3], (int) Math.max(s[1], s[3]));
+
+		line(g, s[0], s[1], s[2], s[3], glow, argb((int) (70 * pulse), rgb));
+		line(g, s[0], s[1], s[2], s[3], core, argb(255, rgb));
+		return true;
+	}
+
+	/** Liang-Barsky clipping of a line to the screen. Returns null if completely outside. */
+	private static double[] clip(double x1, double y1, double x2, double y2, int w, int h) {
+		double dx = x2 - x1, dy = y2 - y1, t0 = 0, t1 = 1;
+		double[] p = {-dx, dx, -dy, dy};
+		double[] q = {x1, w - x1, y1, h - y1};
+		for (int i = 0; i < 4; i++) {
+			if (p[i] == 0) {
+				if (q[i] < 0) return null;
+			} else {
+				double r = q[i] / p[i];
+				if (p[i] < 0) {
+					if (r > t1) return null;
+					if (r > t0) t0 = r;
+				} else {
+					if (r < t0) return null;
+					if (r < t1) t1 = r;
+				}
+			}
+		}
+		return new double[]{x1 + t0 * dx, y1 + t0 * dy, x1 + t1 * dx, y1 + t1 * dy};
+	}
+
+	/** Line made of small squares. */
+	private static void line(GuiGraphicsExtractor g, double x1, double y1, double x2, double y2, int thick, int argb) {
+		double dx = x2 - x1, dy = y2 - y1;
+		double len = Math.max(Math.abs(dx), Math.abs(dy));
+		int steps = Math.min(600, (int) Math.ceil(len / thick));
+		int half = thick / 2;
+		for (int i = 0; i <= steps; i++) {
+			double f = steps == 0 ? 0 : (double) i / steps;
+			int x = (int) Math.round(x1 + dx * f) - half;
+			int y = (int) Math.round(y1 + dy * f) - half;
+			g.fill(x, y, x + thick, y + thick, argb);
+		}
 	}
 
 	/** Filled triangle pointing along (ax, ay), tip at the front. */
