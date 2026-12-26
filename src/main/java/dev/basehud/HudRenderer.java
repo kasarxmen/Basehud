@@ -34,10 +34,9 @@ public final class HudRenderer {
 	private static final int PANEL_H = 14 + PIE_ROWS * ROW_H + 6;
 
 	private static long lastSoundMs = 0;
-	
 	private static final float SCALE = 0.75f;
 	private static final float VOLUME = 0.3f;
-	
+
 	private HudRenderer() {}
 
 	public static void extract(GuiGraphicsExtractor g, DeltaTracker delta) {
@@ -55,7 +54,7 @@ public final class HudRenderer {
 
 		g.pose().pushMatrix();
 		g.pose().scale(SCALE, SCALE);
-		
+
 		// Pie panels
 		panel(g, font, "Block Entities", Scanner.sorted(res.blockEntities), x0, y, panelW);
 		panel(g, font, "Entities", Scanner.sorted(res.entities), x0 + panelW + 4, y, panelW);
@@ -77,7 +76,7 @@ public final class HudRenderer {
 		// Proximity warning
 		boolean urgent = proximity(g, font, res, x0, y + 3, totalW);
 
-				g.pose().popMatrix();
+		g.pose().popMatrix();
 
 		if (urgent || priority) sound(mc, urgent);
 	}
@@ -265,23 +264,7 @@ public final class HudRenderer {
 
 	// ---------- helpers ----------
 
-	private static void box(GuiGraphicsExtractor g, int x, int y, int w, int h, int bg, int border) {
-		g.fill(x + 1, y, x + w - 1, y + h, border);
-		g.fill(x, y + 1, x + w, y + h - 1, border);
-		g.fill(x + 1, y + 1, x + w - 1, y + h - 1, bg);
-	}
-
-	private static void sound(Minecraft mc, boolean urgent) {
-		if (!Config.soundEnabled) return;
-		long now = System.currentTimeMillis();
-		long cd = urgent ? Config.urgentCooldownMs : Config.soundCooldownMs;
-		if (now - lastSoundMs < cd) return;
-		lastSoundMs = now;
-		mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_PLING.value(), urgent ? 1.6f : 0.8f, VOLUME));
-	}
-}
-	
-    /** Direction of a position relative to where the player looks, e.g. "front-left (NW), below". */
+	/** Direction of a position relative to where the player looks, e.g. "front-left (NW), below". */
 	private static String dir(BlockPos p) {
 		Minecraft mc = Minecraft.getInstance();
 		if (mc.player == null) return "";
@@ -300,3 +283,19 @@ public final class HudRenderer {
 		else if (dy < -4) s += ", below";
 		return s;
 	}
+
+	private static void box(GuiGraphicsExtractor g, int x, int y, int w, int h, int bg, int border) {
+		g.fill(x + 1, y, x + w - 1, y + h, border);
+		g.fill(x, y + 1, x + w, y + h - 1, border);
+		g.fill(x + 1, y + 1, x + w - 1, y + h - 1, bg);
+	}
+
+	private static void sound(Minecraft mc, boolean urgent) {
+		if (!Config.soundEnabled) return;
+		long now = System.currentTimeMillis();
+		long cd = urgent ? Config.urgentCooldownMs : Config.soundCooldownMs;
+		if (now - lastSoundMs < cd) return;
+		lastSoundMs = now;
+		mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_PLING.value(), urgent ? 1.6f : 0.8f, VOLUME));
+	}
+}
