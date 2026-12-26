@@ -10,28 +10,30 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.resources.Identifier;
 
 public class BaseHudClient implements ClientModInitializer {
-	public static final String MOD_ID = "basehud";
-	public static boolean enabled = true;
-	private static KeyMapping toggleKey;
+    public static final String MOD_ID = "basehud";
+    public static boolean enabled = true;
+    private static KeyMapping toggleKey;
+    private static KeyMapping settingsKey;
 
-	@Override
-	public void onInitializeClient() {
-		Config.load();
+    @Override
+    public void onInitializeClient() {
+        Config.load();
 
-		KeyMapping.Category category = KeyMapping.Category.register(Identifier.fromNamespaceAndPath(MOD_ID, "main"));
-				toggleKey = KeyMappingHelper.registerKeyMapping(
-				new KeyMapping("key.basehud.toggle", InputConstants.Type.KEYSYM, 72, category));
-		ClientTickEvents.END_CLIENT_TICK.register(client -> {
-			while (toggleKey.consumeClick()) enabled = !enabled;
-		if (InputConstants.isKeyDown(client.getWindow(), 344) && client.screen == null) {
-    client.setScreen(new SettingsScreen());
-}
-		});
+        KeyMapping.Category category = KeyMapping.Category.register(Identifier.fromNamespaceAndPath(MOD_ID, "main"));
+        toggleKey = KeyMappingHelper.registerKeyMapping(
+                new KeyMapping("key.basehud.toggle", InputConstants.Type.KEYSYM, 72, category));
+        settingsKey = KeyMappingHelper.registerKeyMapping(
+                new KeyMapping("key.basehud.settings", InputConstants.Type.KEYSYM, 344, category));
 
-		HudElementRegistry.attachElementAfter(
-				VanillaHudElements.CHAT,
-				Identifier.fromNamespaceAndPath(MOD_ID, "base_hud"),
-				HudRenderer::extract
-		);
-	}
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            while (toggleKey.consumeClick()) enabled = !enabled;
+            while (settingsKey.consumeClick()) client.setScreen(new SettingsScreen());
+        });
+
+        HudElementRegistry.attachElementAfter(
+                VanillaHudElements.CHAT,
+                Identifier.fromNamespaceAndPath(MOD_ID, "base_hud"),
+                HudRenderer::extract
+        );
+    }
 }
