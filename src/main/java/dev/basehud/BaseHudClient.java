@@ -23,6 +23,9 @@ public class BaseHudClient implements ClientModInitializer {
 				new KeyMapping("key.basehud.toggle", InputConstants.Type.KEYSYM, 72, category));
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			while (toggleKey.consumeClick()) enabled = !enabled;
+		if (InputConstants.isKeyDown(client.getWindow(), 344) && client.screen == null) {
+    client.setScreen(new SettingsScreen());
+}
 		});
 
 		HudElementRegistry.attachElementAfter(
