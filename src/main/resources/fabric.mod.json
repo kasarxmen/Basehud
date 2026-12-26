@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "basehud",
+  "version": "${version}",
+  "name": "Base Hud",
+  "description": "Client-side base finder HUD: pie charts of block entities and entities, spawner/armor stand alerts with distance.",
+  "authors": ["you"],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": { "client": ["dev.basehud.BaseHudClient"] },
+  "depends": {
+    "fabricloader": ">=0.19.1",
+    "minecraft": "~26.1.2",
+    "java": ">=25",
+    "fabric-api": "*"
+  }
+}
