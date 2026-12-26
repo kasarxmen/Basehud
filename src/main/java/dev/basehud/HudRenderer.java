@@ -39,7 +39,7 @@ public final class HudRenderer {
 
 	public static void extract(GuiGraphicsExtractor g, DeltaTracker delta) {
 		Minecraft mc = Minecraft.getInstance();
-		if (mc.options.hideGui || mc.level == null || mc.player == null) return;
+		if (!BaseHudClient.enabled || mc.options.hideGui || mc.level == null || mc.player == null) return;
 		Font font = mc.font;
 		Scanner.tick(mc);
 		Scanner.Result res = Scanner.result;
