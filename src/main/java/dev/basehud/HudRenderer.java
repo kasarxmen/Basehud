@@ -78,7 +78,8 @@ public final class HudRenderer {
 
 		g.pose().popMatrix();
 
-		if (urgent || priority) sound(mc, urgent);
+		Markers.draw(g, mc, res);
+		soundTick(mc, urgent, urgent || priority);
 	}
 
 	// ---------- pie panel ----------
@@ -264,7 +265,7 @@ public final class HudRenderer {
 
 	// ---------- helpers ----------
 
-	/** Direction of a position relative to where the player looks, e.g. "front-left (NW), below". */
+	/** Direction of a position relative to where the player looks, e.g. "sol onde (KB), asagida". */
 	private static String dir(BlockPos p) {
 		Minecraft mc = Minecraft.getInstance();
 		if (mc.player == null) return "";
@@ -274,13 +275,13 @@ public final class HudRenderer {
 		double targetYaw = Math.toDegrees(Math.atan2(-dx, dz));
 		double rel = targetYaw - mc.player.getYRot();
 		rel = ((rel % 360) + 540) % 360 - 180;
-		String[] relNames = {"ahead", "front-right", "right", "back-right", "behind", "back-left", "left", "front-left"};
-		String[] compass = {"S", "SW", "W", "NW", "N", "NE", "E", "SE"};
+		String[] relNames = {"\u00F6nde", "sa\u011F \u00F6nde", "sa\u011Fda", "sa\u011F arkada", "arkada", "sol arkada", "solda", "sol \u00F6nde"};
+		String[] compass = {"G", "GB", "B", "KB", "K", "KD", "D", "GD"};
 		int ri = (int) Math.floorMod(Math.round(rel / 45.0), 8L);
 		int ci = (int) Math.floorMod(Math.round(targetYaw / 45.0), 8L);
 		String s = relNames[ri] + " (" + compass[ci] + ")";
-		if (dy > 4) s += ", above";
-		else if (dy < -4) s += ", below";
+		if (dy > 4) s += ", yukar\u0131da";
+		else if (dy < -4) s += ", a\u015Fa\u011F\u0131da";
 		return s;
 	}
 
@@ -288,6 +289,24 @@ public final class HudRenderer {
 		g.fill(x + 1, y, x + w - 1, y + h, border);
 		g.fill(x, y + 1, x + w, y + h - 1, border);
 		g.fill(x + 1, y + 1, x + w - 1, y + h - 1, bg);
+	}
+
+	private static final long SOUND_DURATION_MS = 10_000;
+	private static final long REARM_GAP_MS = 3_000;
+	private static long alertStartMs = 0;
+	private static long lastAlertSeenMs = 0;
+
+	/** Plays the alert sound only for the first 10 seconds of an alert; re-arms after 3 quiet seconds. */
+	private static void soundTick(Minecraft mc, boolean urgent, boolean alerting) {
+		long now = System.currentTimeMillis();
+		if (!alerting) {
+			if (now - lastAlertSeenMs > REARM_GAP_MS) alertStartMs = 0;
+			return;
+		}
+		lastAlertSeenMs = now;
+		if (alertStartMs == 0) alertStartMs = now;
+		if (now - alertStartMs > SOUND_DURATION_MS) return;
+		sound(mc, urgent);
 	}
 
 	private static void sound(Minecraft mc, boolean urgent) {
