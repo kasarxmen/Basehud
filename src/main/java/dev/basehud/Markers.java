@@ -74,7 +74,7 @@ public final class Markers {
 			String dist = String.format(Locale.ROOT, spawner ? "! %.0fm !" : "%.0fm", t.dist());
 
 			// 1) glowing cube around the block / entity
-			if (spawner || cubes < CUBE_MAX) {
+			if (Config.showMarkers && (spawner || cubes < CUBE_MAX)) {
 				int[] bb = {Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE};
 				if (spawner) drawCube(g, c, t, 1.45, rgb, pulse * 0.8, 2, 5, new int[4]); // outer aura
 				boolean drawn = drawCube(g, c, t, 1.0, rgb, spawner ? fast : pulse, spawner ? 3 : 2, spawner ? 9 : 6, bb);
@@ -101,8 +101,8 @@ public final class Markers {
 				double nx = cx / (cz * c.tanHalf * c.aspect);
 				double ny = cy / (cz * c.tanHalf);
 				if (Math.abs(nx) <= 0.98 && Math.abs(ny) <= 0.98) {
-					int sx = (int) (c.w / 2.0 * (1 + nx));
-					int sy = (int) (c.h / 2.0 * (1 - ny));
+                if (!Config.showMarkers) continue;
+                 int sx = (int) (c.w / 2.0 * (1 + nx));
 					g.fill(sx - 1, sy - 1, sx + 2, sy + 2, argb(255, rgb));
 					label(g, font, t, sx, sy - 24, 1.0f, dist, rgb);
 					continue;
@@ -110,7 +110,7 @@ public final class Markers {
 			}
 
 			// 4) off screen: arrow at the screen edge
-			if (arrows < MAX_ARROWS) {
+			if (Config.showArrows && arrows < MAX_ARROWS) {
 				arrows++;
 				double ax = cx, ay = -cy;
 				double len = Math.hypot(ax, ay);
