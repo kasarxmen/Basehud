@@ -98,16 +98,17 @@ public final class Markers {
 
 			// 3) far target that is on screen: dot + icon
 			if (cz > 0.1) {
-				double nx = cx / (cz * c.tanHalf * c.aspect);
-				double ny = cy / (cz * c.tanHalf);
-				if (Math.abs(nx) <= 0.98 && Math.abs(ny) <= 0.98) {
-                if (!Config.showMarkers) continue;
-                 int sx = (int) (c.w / 2.0 * (1 + nx));
-					g.fill(sx - 1, sy - 1, sx + 2, sy + 2, argb(255, rgb));
-					label(g, font, t, sx, sy - 24, 1.0f, dist, rgb);
-					continue;
-				}
-			}
+    double nx = cx / (cz * c.tanHalf * c.aspect);
+    double ny = cy / (cz * c.tanHalf);
+    if (Math.abs(nx) <= 0.98 && Math.abs(ny) <= 0.98) {
+        if (!Config.showMarkers) continue;
+        int sx = (int) (c.w / 2.0 * (1 + nx));
+        int sy = (int) (c.h / 2.0 * (1 - ny));
+        g.fill(sx - 1, sy - 1, sx + 2, sy + 2, argb(255, rgb));
+        label(g, font, t, sx, sy - 24, 1.0f, dist, rgb);
+        continue;
+    }
+}
 
 			// 4) off screen: arrow at the screen edge
 			if (Config.showArrows && arrows < MAX_ARROWS) {
