@@ -19,7 +19,7 @@ public class BaseHudClient implements ClientModInitializer {
 		Config.load();
 
 		KeyMapping.Category category = KeyMapping.Category.register(Identifier.fromNamespaceAndPath(MOD_ID, "main"));
-		toggleKey = KeyBindingHelper.registerKeyBinding(
+				toggleKey = KeyMappingHelper.registerKeyMapping(
 				new KeyMapping("key.basehud.toggle", InputConstants.Type.KEYSYM, 72, category));
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			while (toggleKey.consumeClick()) enabled = !enabled;
