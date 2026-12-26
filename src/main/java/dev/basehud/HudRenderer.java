@@ -35,7 +35,7 @@ public final class HudRenderer {
 
 	private static long lastSoundMs = 0;
 	private static final float SCALE = 0.75f;
-	private static final float VOLUME = 0.3f;
+	
 
 	private HudRenderer() {}
 
@@ -56,19 +56,23 @@ public final class HudRenderer {
 		g.pose().scale(SCALE, SCALE);
 
 		// Pie panels
-		panel(g, font, "Block Entities", Scanner.sorted(res.blockEntities), x0, y, panelW);
-		panel(g, font, "Entities", Scanner.sorted(res.entities), x0 + panelW + 4, y, panelW);
-		y += PANEL_H + 3;
+		if (Config.showPies) {
+    panel(g, font, "Block Entities", Scanner.sorted(res.blockEntities), x0, y, panelW);
+    panel(g, font, "Entities", Scanner.sorted(res.entities), x0 + panelW + 4, y, panelW);
+    y += PANEL_H + 3;
+}
 
 		// Priority alert bars
-		boolean priority = false;
-		priority |= bar(g, font, "SPAWNER", res.spawners, 0xFFB91C1C, 0xFFFF6B6B, x0, y, totalW);
-		if (res.spawners != null) y += 15;
-		priority |= bar(g, font, "ARMOR STAND", res.armorStands, 0xFFB45309, 0xFFFFC857, x0, y, totalW);
-		if (res.armorStands != null) y += 15;
-		priority |= bar(g, font, "HOPPER MINECART", res.hopperMinecarts, 0xFFB45309, 0xFFFFC857, x0, y, totalW);
-		if (res.hopperMinecarts != null) y += 15;
-		y += 2;
+		boolean priority = res.spawners != null || res.armorStands != null || res.hopperMinecarts != null;
+if (Config.showBars) {
+    bar(g, font, "SPAWNER", res.spawners, 0xFFB91C1C, 0xFFFF6B6B, x0, y, totalW);
+    if (res.spawners != null) y += 15;
+    bar(g, font, "ARMOR STAND", res.armorStands, 0xFFB45309, 0xFFFFC857, x0, y, totalW);
+    if (res.armorStands != null) y += 15;
+    bar(g, font, "HOPPER MINECART", res.hopperMinecarts, 0xFFB45309, 0xFFFFC857, x0, y, totalW);
+    if (res.hopperMinecarts != null) y += 15;
+    y += 2;
+}
 
 		// Looked-at box
 		y = lookedAt(g, font, mc, res, x0, y, totalW);
@@ -315,6 +319,6 @@ public final class HudRenderer {
 		long cd = urgent ? Config.urgentCooldownMs : Config.soundCooldownMs;
 		if (now - lastSoundMs < cd) return;
 		lastSoundMs = now;
-		mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_PLING.value(), urgent ? 1.6f : 0.8f, VOLUME));
+		mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_PLING.value(), urgent ? 1.6f : 0.8f, Config.volume));
 	}
 }
