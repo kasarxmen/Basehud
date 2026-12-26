@@ -20,6 +20,9 @@ public final class Config {
 	public static long soundCooldownMs = 1500;
 	public static long urgentCooldownMs = 400;
 	public static boolean soundEnabled = true;
+	public static float volume = 0.3f;
+    public static boolean showPies = true, showBars = true, showLookedAt = true;
+    public static boolean showWarnBox = true, showMarkers = true, showArrows = true;
 	public static int offsetX = 0;
 	public static int offsetY = 4;
 	/** Comma separated type ids hidden from the pies, e.g. "item,painting". */
@@ -44,6 +47,13 @@ public final class Config {
 		soundEnabled = Boolean.parseBoolean(p.getProperty("soundEnabled", String.valueOf(soundEnabled)));
 		offsetX = (int) d(p, "offsetX", offsetX);
 		offsetY = (int) d(p, "offsetY", offsetY);
+		volume = (float) d(p, "volume", volume);
+showPies = Boolean.parseBoolean(p.getProperty("showPies", "true"));
+showBars = Boolean.parseBoolean(p.getProperty("showBars", "true"));
+showLookedAt = Boolean.parseBoolean(p.getProperty("showLookedAt", "true"));
+showWarnBox = Boolean.parseBoolean(p.getProperty("showWarnBox", "true"));
+showMarkers = Boolean.parseBoolean(p.getProperty("showMarkers", "true"));
+showArrows = Boolean.parseBoolean(p.getProperty("showArrows", "true"));
 		hiddenTypes = set(p.getProperty("hiddenTypes", ""));
 		proximityTypes = set(p.getProperty("proximityTypes", ""));
 
