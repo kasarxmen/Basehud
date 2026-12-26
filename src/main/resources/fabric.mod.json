@@ -3,6 +3,7 @@
   "id": "basehud",
   "version": "${version}",
   "name": "Base Hud",
+ "icon": "assets/basehud/icon.png",
   "description": "Client-side base finder HUD: pie charts of block entities and entities, spawner/armor stand alerts with distance.",
   "authors": ["you"],
   "license": "MIT",
