@@ -13,7 +13,7 @@ import java.util.Set;
 
 /** config/basehud.properties - created with defaults on first start. */
 public final class Config {
-	public static double proximityRange = 32.0;
+	public static double proximityRange = 128.0;
 	public static double urgentRange = 10.0;
 	public static int legendWarnCount = 20;
 	public static long scanIntervalMs = 500;
@@ -21,8 +21,8 @@ public final class Config {
 	public static long urgentCooldownMs = 400;
 	public static boolean soundEnabled = true;
 	public static float volume = 0.3f;
-    public static boolean showPies = true, showBars = true, showLookedAt = true;
-    public static boolean showWarnBox = true, showMarkers = true, showArrows = true;
+	public static boolean showPies = true, showBars = true, showLookedAt = true;
+	public static boolean showWarnBox = true, showMarkers = true, showArrows = true;
 	public static int offsetX = 0;
 	public static int offsetY = 4;
 	/** Comma separated type ids hidden from the pies, e.g. "item,painting". */
@@ -39,6 +39,7 @@ public final class Config {
 			try (InputStream in = Files.newInputStream(file)) { p.load(in); } catch (IOException ignored) {}
 		}
 		proximityRange = d(p, "proximityRange", proximityRange);
+		if (d(p, "configVersion", 1) < 2) proximityRange = 128.0; // old default 32 limited alerts to ~30 blocks
 		urgentRange = d(p, "urgentRange", urgentRange);
 		legendWarnCount = (int) d(p, "legendWarnCount", legendWarnCount);
 		scanIntervalMs = (long) d(p, "scanIntervalMs", scanIntervalMs);
@@ -48,15 +49,16 @@ public final class Config {
 		offsetX = (int) d(p, "offsetX", offsetX);
 		offsetY = (int) d(p, "offsetY", offsetY);
 		volume = (float) d(p, "volume", volume);
-showPies = Boolean.parseBoolean(p.getProperty("showPies", "true"));
-showBars = Boolean.parseBoolean(p.getProperty("showBars", "true"));
-showLookedAt = Boolean.parseBoolean(p.getProperty("showLookedAt", "true"));
-showWarnBox = Boolean.parseBoolean(p.getProperty("showWarnBox", "true"));
-showMarkers = Boolean.parseBoolean(p.getProperty("showMarkers", "true"));
-showArrows = Boolean.parseBoolean(p.getProperty("showArrows", "true"));
+		showPies = Boolean.parseBoolean(p.getProperty("showPies", "true"));
+		showBars = Boolean.parseBoolean(p.getProperty("showBars", "true"));
+		showLookedAt = Boolean.parseBoolean(p.getProperty("showLookedAt", "true"));
+		showWarnBox = Boolean.parseBoolean(p.getProperty("showWarnBox", "true"));
+		showMarkers = Boolean.parseBoolean(p.getProperty("showMarkers", "true"));
+		showArrows = Boolean.parseBoolean(p.getProperty("showArrows", "true"));
 		hiddenTypes = set(p.getProperty("hiddenTypes", ""));
 		proximityTypes = set(p.getProperty("proximityTypes", ""));
 
+		p.setProperty("configVersion", "2");
 		p.setProperty("proximityRange", String.valueOf(proximityRange));
 		p.setProperty("urgentRange", String.valueOf(urgentRange));
 		p.setProperty("legendWarnCount", String.valueOf(legendWarnCount));
