@@ -186,4 +186,204 @@ public final class HudRenderer {
 
 	private static int colorAt(int dx, int dy, double[] cum, int[] colors) {
 		double a = Math.atan2(dx, -dy) / (2 * Math.PI);
-		if (a
+		if (a < 0) a += 1.0;
+		for (int i = 0; i < cum.length; i++) if (a <= cum[i]) return colors[i];
+		return colors[colors.length - 1];
+	}
+
+	// ---------- alert bars ----------
+
+	private static boolean bar(GuiGraphicsExtractor g, Font font, String label, Scanner.Group gr,
+							   int bg, int fg, int x, int y, int w) {
+		if (gr == null || gr.count == 0 || !Config.warns(gr.id)) return false;
+		box(g, x, y, w, 13, 0xC0000000 | (bg & 0xFFFFFF), fg);
+		String text = String.format(Locale.ROOT, "! %s \u2022 %.0f blocks away (%d pcs) \u2022 %s", label, gr.nearest, gr.count, dir(gr.nearestPos));
+		g.text(font, text, x + 6, y + 3, 0xFFFFFFFF, false);
+		return true;
+	}
+
+	// ---------- looked-at box ----------
+
+	private static int lookedAt(GuiGraphicsExtractor g, Font font, Minecraft mc, Scanner.Result res,
+								int x, int y, int w) {
+		String entityLine = "Entity: -";
+		String beLine = "Block Entity: -";
+
+		HitResult hit = mc.hitResult;
+		if (hit instanceof EntityHitResult ehr) {
+			Entity e = ehr.getEntity();
+			String id = BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).getPath();
+			double d = e.distanceTo(mc.player);
+			String loaded = loadedText(res.entities.get(id));
+			entityLine = String.format(Locale.ROOT, "Entity: %s - %.0f blocks%s", Scanner.pretty(id), d, loaded);
+		}
+		// Own ray so the block entity row works even when an entity is in front of it.
+		HitResult blockHit = mc.player.pick(20.0, 1.0f, false);
+		if (blockHit instanceof BlockHitResult bhr && blockHit.getType() == HitResult.Type.BLOCK) {
+			BlockPos p = bhr.getBlockPos();
+			BlockEntity be = mc.level.getBlockEntity(p);
+			if (be != null) {
+				String id = BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(be.getType()).getPath();
+				double d = Math.sqrt(mc.player.distanceToSqr(p.getX() + 0.5, p.getY() + 0.5, p.getZ() + 0.5));
+				String loaded = loadedText(res.blockEntities.get(id));
+				beLine = String.format(Locale.ROOT, "Block Entity: %s - %.0f blocks%s  [%d %d %d]",
+						Scanner.pretty(id), d, loaded, p.getX(), p.getY(), p.getZ());
+			}
+		}
+
+		box(g, x, y, w, 25, bg(), border());
+		g.text(font, entityLine, x + 6, y + 4, WHITE, false);
+		g.text(font, beLine, x + 6, y + 14, WHITE, false);
+		return y + 25;
+	}
+
+	private static String loadedText(Scanner.Group gr) {
+		if (gr == null) return "";
+		return " - 1 of " + gr.count + " loaded";
+	}
+
+	// ---------- proximity ----------
+
+	private static void proximity(GuiGraphicsExtractor g, Font font, Scanner.Result res, int x, int y, int w) {
+		List<String[]> hits = new ArrayList<>();
+		List<Double> dists = new ArrayList<>();
+		collect(res.blockEntities, hits, dists);
+		collect(res.entities, hits, dists);
+		if (hits.isEmpty()) return;
+		if (!Config.showWarnBox) return;
+
+		int best = 0;
+		for (int i = 1; i < dists.size(); i++) if (dists.get(i) < dists.get(best)) best = i;
+		double d = dists.get(best);
+		boolean urgent = d <= Config.urgentRange;
+
+		int lines = Math.min(3, hits.size());
+		boolean blink = (System.currentTimeMillis() / 250) % 2 == 0;
+		box(g, x, y, w, 8 + lines * 10, bg(), urgent ? (blink ? 0xFFFF2222 : 0xFF551111) : PANEL_BORDER);
+		g.text(font, String.format(Locale.ROOT, "WARNING: %s %.0f blocks away - %s", hits.get(best)[0], d, hits.get(best)[1]), x + 6, y + 4, WHITE, false);
+		// next closest
+		boolean[] used = new boolean[hits.size()];
+		used[best] = true;
+		for (int line = 1; line < lines; line++) {
+			int nb = -1;
+			for (int i = 0; i < hits.size(); i++) if (!used[i] && (nb < 0 || dists.get(i) < dists.get(nb))) nb = i;
+			used[nb] = true;
+			g.text(font, String.format(Locale.ROOT, "%s %.0f blocks - %s", hits.get(nb)[0], dists.get(nb), hits.get(nb)[1]), x + 6, y + 4 + line * 10, LIGHT, false);
+		}
+	}
+
+	private static void collect(Map<String, Scanner.Group> map, List<String[]> hits, List<Double> dists) {
+		for (Scanner.Group gr : map.values()) {
+			if (!Config.warns(gr.id)) continue;
+			if (gr.nearest <= Config.proximityRange) {
+				hits.add(new String[]{gr.name, dir(gr.nearestPos)});
+				dists.add(gr.nearest);
+			}
+		}
+	}
+
+	// ---------- helpers ----------
+
+	/** Direction of a position relative to where the player looks. */
+	private static String dir(BlockPos p) {
+		Minecraft mc = Minecraft.getInstance();
+		if (mc.player == null) return "";
+		double dx = p.getX() + 0.5 - mc.player.getX();
+		double dz = p.getZ() + 0.5 - mc.player.getZ();
+		double dy = p.getY() - mc.player.getY();
+		double targetYaw = Math.toDegrees(Math.atan2(-dx, dz));
+		double rel = targetYaw - mc.player.getYRot();
+		rel = ((rel % 360) + 540) % 360 - 180;
+		String[] relNames = {"\u00F6nde", "sa\u011F \u00F6nde", "sa\u011Fda", "sa\u011F arkada", "arkada", "sol arkada", "solda", "sol \u00F6nde"};
+		String[] compass = {"G", "GB", "B", "KB", "K", "KD", "D", "GD"};
+		int ri = (int) Math.floorMod(Math.round(rel / 45.0), 8L);
+		int ci = (int) Math.floorMod(Math.round(targetYaw / 45.0), 8L);
+		String s = relNames[ri] + " (" + compass[ci] + ")";
+		if (dy > 4) s += ", yukar\u0131da";
+		else if (dy < -4) s += ", a\u015Fa\u011F\u0131da";
+		return s;
+	}
+
+	private static void box(GuiGraphicsExtractor g, int x, int y, int w, int h, int bg, int border) {
+		g.fill(x + 1, y, x + w - 1, y + h, border);
+		g.fill(x, y + 1, x + w, y + h - 1, border);
+		g.fill(x + 1, y + 1, x + w - 1, y + h - 1, bg);
+	}
+
+	private static int bg() {
+		return ((int) (Config.panelOpacity * 255) << 24) | PANEL_BG;
+	}
+
+	/** Panel border; blinks red while something is inside the urgent range. */
+	private static int border() {
+		for (Scanner.Target t : Scanner.result.targets) {
+			if (t.dist() <= Config.urgentRange) {
+				return (System.currentTimeMillis() / 250) % 2 == 0 ? 0xFFFF3333 : 0xFF661A1A;
+			}
+		}
+		return PANEL_BORDER;
+	}
+
+	/** Top-right radar; up is where the player looks. */
+	private static void radar(GuiGraphicsExtractor g, Minecraft mc, Scanner.Result res) {
+		int r = 40, cx = mc.getWindow().getGuiScaledWidth() - r - 8, cy = r + 8;
+		box(g, cx - r, cy - r, r * 2, r * 2, bg(), border());
+		g.fill(cx, cy - r + 2, cx + 1, cy + r - 2, 0x302ECC71);
+		g.fill(cx - r + 2, cy, cx + r - 2, cy + 1, 0x302ECC71);
+		double yaw = Math.toRadians(mc.player.getYRot());
+		for (Scanner.Target t : res.targets) {
+			dot(g, mc, yaw, cx, cy, r, t.x(), t.z(), 0xFF000000 | Markers.colorFor(t), 1);
+		}
+		for (Scanner.Base b : res.bases) dot(g, mc, yaw, cx, cy, r, b.pos().getX(), b.pos().getZ(), GREEN, 2);
+		g.fill(cx - 1, cy - 1, cx + 2, cy + 2, WHITE);
+	}
+
+	private static void dot(GuiGraphicsExtractor g, Minecraft mc, double yaw, int cx, int cy, int r,
+							double x, double z, int color, int size) {
+		double dx = x - mc.player.getX(), dz = z - mc.player.getZ();
+		double right = -dx * Math.cos(yaw) - dz * Math.sin(yaw);
+		double forward = -dx * Math.sin(yaw) + dz * Math.cos(yaw);
+		double k = (r - 3) / (double) Config.radarRange;
+		int px = cx + (int) Math.round(Math.max(-(r - 3), Math.min(r - 3, right * k)));
+		int py = cy - (int) Math.round(Math.max(-(r - 3), Math.min(r - 3, forward * k)));
+		g.fill(px - size, py - size, px + size, py + size, color);
+	}
+
+	private static final long SOUND_DURATION_MS = 10_000;
+	private static final long REARM_GAP_MS = 3_000;
+	private static final Map<String, Long> seen = new java.util.HashMap<>();
+	private static long alertStartMs = 0;
+
+	/** Beeps for 10 s whenever a new type starts alerting or becomes urgent. */
+	private static void soundTick(Minecraft mc, Scanner.Result res) {
+		long now = System.currentTimeMillis();
+		Scanner.Group nearest = null;
+		boolean fresh = false;
+		for (Map<String, Scanner.Group> map : List.of(res.blockEntities, res.entities)) {
+			for (Scanner.Group gr : map.values()) {
+				if (!Config.warns(gr.id) || gr.nearest > Config.proximityRange) continue;
+				if (nearest == null || gr.nearest < nearest.nearest) nearest = gr;
+				fresh |= isNew(gr.id, now);
+				if (gr.nearest <= Config.urgentRange) fresh |= isNew("!" + gr.id, now);
+			}
+		}
+		if (fresh) alertStartMs = now;
+		if (nearest == null || !Config.soundEnabled || now - alertStartMs > SOUND_DURATION_MS) return;
+		boolean urgent = nearest.nearest <= Config.urgentRange;
+		if (now - lastSoundMs < (urgent ? Config.urgentCooldownMs : Config.soundCooldownMs)) return;
+		lastSoundMs = now;
+		var sound = !Config.typeSounds ? SoundEvents.NOTE_BLOCK_PLING.value() : switch (nearest.id) {
+			case "mob_spawner" -> SoundEvents.NOTE_BLOCK_BELL.value();
+			case "hopper", "hopper_minecart" -> SoundEvents.NOTE_BLOCK_BASS.value();
+			case "armor_stand" -> SoundEvents.NOTE_BLOCK_CHIME.value();
+			case "shulker_box", "ender_chest" -> SoundEvents.NOTE_BLOCK_HARP.value();
+			default -> SoundEvents.NOTE_BLOCK_PLING.value();
+		};
+		mc.getSoundManager().play(SimpleSoundInstance.forUI(sound, urgent ? 1.6f : 0.9f, Config.volume));
+	}
+
+	private static boolean isNew(String key, long now) {
+		Long last = seen.put(key, now);
+		return last == null || now - last > REARM_GAP_MS;
+	}
+}
