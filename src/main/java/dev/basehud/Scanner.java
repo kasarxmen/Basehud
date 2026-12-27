@@ -43,12 +43,22 @@ public final class Scanner {
 		public final Map<String, Group> blockEntities = new HashMap<>();
 		public final Map<String, Group> entities = new HashMap<>();
 		public Group spawners, armorStands, hopperMinecarts;
-		/** Every tracked thing inside proximityRange (nearest first, max 40) for the on-screen markers. */
+		public final List<Base> bases = new ArrayList<>();
+		/** Counts in the chunk the player stands in. */
+		public final Map<String, Integer> chunk = new HashMap<>();
+		/** Tracked things inside proximityRange (priority, then nearest) for markers and radar. */
 		public final List<Target> targets = new ArrayList<>();
 	}
 
 	/** Center (x, y, z) and half sizes: hw = half width (x and z), hh = half height. */
-	public record Target(String id, String name, double dist, double x, double y, double z, double hw, double hh) {}
+	public record Target(String id, String name, double dist, double x, double y, double z, double hw, double hh, int count) {}
+
+	/** A cluster of storage blocks / spawners that looks like a base. */
+	public record Base(BlockPos pos, int score, int size, double dist) {}
+
+	private static final Map<String, Double> WEIGHT = Map.of("shulker_box", 5.0, "mob_spawner", 4.0,
+			"ender_chest", 3.0, "chest", 2.0, "trapped_chest", 2.0, "barrel", 2.0, "hopper", 1.5,
+			"beacon", 5.0, "brewing_stand", 1.0, "furnace", 0.5);
 
 	/** Block entity registry paths we care about. trial_spawner and vault are deliberately NOT here. */
 	private static final Set<String> BLOCK_ENTITIES = Set.of(
@@ -69,6 +79,19 @@ public final class Scanner {
 
 	private Scanner() {}
 
+	private static ClientLevel lastLevel;
+	private static List<Places.Place> safeZones = List.of();
+
+	/** Rescan on the next frame. */
+	public static void invalidate() { lastScanMs = 0; }
+
+	private static boolean safe(double x, double z) {
+		for (Places.Place s : safeZones) {
+			if (Math.hypot(s.x() - x, s.z() - z) <= Config.safeRadius) return true;
+		}
+		return false;
+	}
+
 	public static void tick(Minecraft mc) {
 		long now = System.currentTimeMillis();
 		if (now - lastScanMs < Config.scanIntervalMs) return;
@@ -78,6 +101,9 @@ public final class Scanner {
 		Player player = mc.player;
 		Result r = new Result();
 		if (level == null || player == null) { result = r; return; }
+		if (level != lastLevel) { lastLevel = level; blockCache = new ArrayList<>(); lastBlockScanMs = 0; }
+		safeZones = Places.here(mc, true);
+		List<BlockHit> found = new ArrayList<>();
 
 		int pcx = player.blockPosition().getX() >> 4;
 		int pcz = player.blockPosition().getZ() >> 4;
@@ -94,6 +120,8 @@ public final class Scanner {
 					if (!BLOCK_ENTITIES.contains(id)) continue;
 					BlockPos p = be.getBlockPos();
 					seen.add(p.asLong());
+					if (safe(p.getX(), p.getZ())) continue;
+					found.add(new BlockHit(id, p));
 					double dist = Math.sqrt(player.distanceToSqr(p.getX() + 0.5, p.getY() + 0.5, p.getZ() + 0.5));
 					add(r.blockEntities, id, dist, p);
 					target(r, id, dist, p.getX() + 0.5, p.getY() + 0.5, p.getZ() + 0.5, 0.5, 0.5);
@@ -110,7 +138,8 @@ public final class Scanner {
 		}
 		for (BlockHit h : blockCache) {
 			BlockPos p = h.pos();
-			if (seen.contains(p.asLong())) continue;
+			if (seen.contains(p.asLong()) || safe(p.getX(), p.getZ())) continue;
+			found.add(h);
 			double dist = Math.sqrt(player.distanceToSqr(p.getX() + 0.5, p.getY() + 0.5, p.getZ() + 0.5));
 			add(r.blockEntities, h.id(), dist, p);
 			target(r, h.id(), dist, p.getX() + 0.5, p.getY() + 0.5, p.getZ() + 0.5, 0.5, 0.5);
@@ -118,7 +147,7 @@ public final class Scanner {
 
 		// 2) Entities
 		for (Entity e : level.entitiesForRendering()) {
-			if (e == player) continue;
+			if (e == player || safe(e.getX(), e.getZ())) continue;
 			String id = BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).getPath();
 			String group = null;
 			if (ENTITIES.contains(id) || id.endsWith("_chest_boat") || id.endsWith("_chest_raft")) {
@@ -135,7 +164,13 @@ public final class Scanner {
 					Math.max(0.2, e.getBbWidth() / 2.0), Math.max(0.2, e.getBbHeight() / 2.0));
 		}
 
+		for (BlockHit h : found) {
+			if (h.pos().getX() >> 4 == pcx && h.pos().getZ() >> 4 == pcz) r.chunk.merge(h.id(), 1, Integer::sum);
+		}
+		findBases(r, found, player);
+
 		r.targets.sort(Comparator.comparingInt((Target t) -> isPriority(t.id()) ? 0 : 1).thenComparingDouble(Target::dist));
+		if (Config.groupLabels) group(r.targets);
 		while (r.targets.size() > 80) r.targets.remove(r.targets.size() - 1);
 		r.spawners = r.blockEntities.get("mob_spawner");
 		r.armorStands = r.entities.get("armor_stand");
@@ -203,44 +238,68 @@ public final class Scanner {
 		blockCache = out;
 	}
 
+	/** Merges targets of one type within 8 blocks into the first (nearest) one. */
+	private static void group(List<Target> list) {
+		List<Target> out = new ArrayList<>();
+		for (Target t : list) {
+			boolean merged = false;
+			for (int i = 0; i < out.size() && !merged; i++) {
+				Target o = out.get(i);
+				double dx = o.x() - t.x(), dy = o.y() - t.y(), dz = o.z() - t.z();
+				if (o.id().equals(t.id()) && dx * dx + dy * dy + dz * dz <= 64) {
+					out.set(i, new Target(o.id(), o.name(), o.dist(), o.x(), o.y(), o.z(), o.hw(), o.hh(), o.count() + 1));
+					merged = true;
+				}
+			}
+			if (!merged) out.add(t);
+		}
+		list.clear();
+		list.addAll(out);
+	}
+
+	/** Joins neighbouring 16-block cells that contain weighted blocks and scores each cluster. */
+	private static void findBases(Result r, List<BlockHit> found, Player player) {
+		Map<BlockPos, List<BlockHit>> cells = new HashMap<>();
+		for (BlockHit h : found) {
+			if (!WEIGHT.containsKey(h.id())) continue;
+			BlockPos p = h.pos();
+			cells.computeIfAbsent(new BlockPos(p.getX() >> 4, p.getY() >> 4, p.getZ() >> 4), k -> new ArrayList<>()).add(h);
+		}
+		Set<BlockPos> done = new HashSet<>();
+		for (BlockPos start : cells.keySet()) {
+			if (!done.add(start)) continue;
+			List<BlockPos> queue = new ArrayList<>(List.of(start));
+			double score = 0, x = 0, y = 0, z = 0;
+			int n = 0;
+			for (int i = 0; i < queue.size(); i++) {
+				BlockPos c = queue.get(i);
+				for (BlockHit h : cells.get(c)) {
+					score += WEIGHT.get(h.id());
+					x += h.pos().getX(); y += h.pos().getY(); z += h.pos().getZ();
+					n++;
+				}
+				for (int dx = -1; dx <= 1; dx++) for (int dy = -1; dy <= 1; dy++) for (int dz = -1; dz <= 1; dz++) {
+					BlockPos next = c.offset(dx, dy, dz);
+					if (cells.containsKey(next) && done.add(next)) queue.add(next);
+				}
+			}
+			if (n < 3 || score < Config.baseScore) continue;
+			BlockPos center = new BlockPos((int) Math.floor(x / n), (int) Math.floor(y / n), (int) Math.floor(z / n));
+			double dist = Math.sqrt(player.distanceToSqr(center.getX(), center.getY(), center.getZ()));
+			r.bases.add(new Base(center, (int) Math.round(score), n, dist));
+		}
+		r.bases.sort(Comparator.comparingDouble(Base::dist));
+	}
+
 	private static boolean isPriority(String id) {
 		return id.equals("mob_spawner") || id.equals("armor_stand") || id.equals("hopper_minecart");
 	}
 
 	private static void target(Result r, String id, double dist, double x, double y, double z, double hw, double hh) {
 		if (dist > Config.proximityRange) return;
-		if (Config.hiddenTypes.contains(id)) return;
-		if (!Config.proximityTypes.isEmpty() && !Config.proximityTypes.contains(id)) return;
-		r.targets.add(new Target(id, pretty(id), dist, x, y, z, hw, hh));
+		if (!Config.warns(id)) return;
+		r.targets.add(new Target(id, pretty(id), dist, x, y, z, hw, hh, 1));
 	}
 
 	private static void add(Map<String, Group> map, String id, double dist, BlockPos pos) {
-		Group g = map.computeIfAbsent(id, Group::new);
-		g.count++;
-		if (dist < g.nearest) { g.nearest = dist; g.nearestPos = pos; }
-	}
-
-	/** Visible groups sorted by count (highest first), hidden types removed. */
-	public static List<Group> sorted(Map<String, Group> map) {
-		List<Group> l = new ArrayList<>();
-		for (Group g : map.values()) if (!Config.hiddenTypes.contains(g.id)) l.add(g);
-		l.sort(Comparator.comparingInt((Group g) -> g.count).reversed());
-		return l;
-	}
-
-	public static String pretty(String id) {
-		if (id.equals("mob_spawner")) return "Spawner";
-		StringBuilder sb = new StringBuilder();
-		for (String w : id.split("_")) {
-			if (w.isEmpty()) continue;
-			if (sb.length() > 0) sb.append(' ');
-			sb.append(w.substring(0, 1).toUpperCase(Locale.ROOT)).append(w.substring(1));
-		}
-		return sb.toString();
-	}
-
-	/** For the looked-at box: the group for a registry path (or null). */
-	public static Group find(Map<String, Group> map, String id) {
-		return map.get(id);
-	}
-}
+		Group g = map.computeIfAbsent(id,
