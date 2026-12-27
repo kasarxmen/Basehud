@@ -63,12 +63,12 @@ public class SettingsScreen extends Screen {
         g.fill(x + PW / 2, y, x + PW, y + 2, GREEN);
         g.text(font, "BASE HUD", x + 10, y + 10, TEXT, false);
 
-        String[] tabs = {"Genel", "G\u00f6r\u00fcn\u00fcm", "Uyar\u0131lar", "Yerler"};
-        for (int i = 0; i < 4; i++) {
-            int n = i, tx = x + 10 + i * 71;
-            g.text(font, tabs[i], tx + (68 - font.width(tabs[i])) / 2, y + 28, tab == i ? TEXT : DIM, false);
-            g.fill(tx, y + 40, tx + 68, y + 41, tab == i ? BLUE : OFF);
-            hits.add(new Hit(tx, y + 24, 68, 18, false, v -> { tab = n; page = 0; setFocused(null); }));
+        String[] tabs = {"Genel", "G\u00f6r\u00fcn\u00fcm", "Uyar\u0131lar", "Yerler", "Oto"};
+        for (int i = 0; i < 5; i++) {
+            int n = i, tx = x + 10 + i * 56;
+            g.text(font, tabs[i], tx + (54 - font.width(tabs[i])) / 2, y + 28, tab == i ? TEXT : DIM, false);
+            g.fill(tx, y + 40, tx + 54, y + 41, tab == i ? BLUE : OFF);
+            hits.add(new Hit(tx, y + 24, 54, 18, false, v -> { tab = n; page = 0; setFocused(null); }));
         }
 
         int cx = x + 10, cy = y + 48, cw = PW - 20;
@@ -111,6 +111,13 @@ public class SettingsScreen extends Screen {
             button(g, cx + 54, cy + 136, 60, (page + 1) + " / " + pages, () -> {});
             button(g, cx + 118, cy + 136, 50, ">", () -> page++);
             button(g, cx + 172, cy + 136, 108, "Hepsini a\u00e7", () -> Config.proximityTypes.clear());
+        } else if (tab == 4) {
+            toggle(g, cx, cy, cw, "Oto strip mine (N)", Config.autoMine, () -> Config.autoMine = !Config.autoMine);
+            slider(g, cx, cy + 22, cw, "\u015eerit uzunlu\u011fu", 8, 128, Config.stripLength, " blok", v -> Config.stripLength = (int) Math.round(v));
+            slider(g, cx, cy + 48, cw, "\u015eerit aral\u0131\u011f\u0131", 2, 6, Config.stripGap, " blok", v -> Config.stripGap = (int) Math.round(v));
+            toggle(g, cx, cy + 74, cw, "Base bulunca dur", Config.stopOnBase, () -> Config.stopOnBase = !Config.stopOnBase);
+            toggle(g, cx, cy + 96, cw, "Base'e ni\u015fan kilidi (B)", Config.aimLock, () -> Config.aimLock = !Config.aimLock);
+            g.text(font, "Sunucularda ban sebebi olabilir.", cx, cy + 124, DIM, false);
         } else {
             List<Places.Place> list = Places.here(minecraft, false);
             int pages = Math.max(1, (list.size() + 5) / 6);
