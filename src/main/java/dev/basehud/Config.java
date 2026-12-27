@@ -24,6 +24,8 @@ public final class Config {
 	public static boolean showWarnBox = true, showMarkers = true, showArrows = true;
 	public static boolean showTracers = true, showRadar = true, showBases = true, showChunk = true;
 	public static boolean fade = true, groupLabels = true;
+	public static boolean autoMine = false, aimLock = false, stopOnBase = true;
+	public static int stripLength = 32, stripGap = 3;
 	public static int offsetX = 0, offsetY = 4, baseScore = 20, safeRadius = 48, radarRange = 96;
 	public static Set<String> hiddenTypes = new HashSet<>();
 	/** Empty = all tracked types warn. */
@@ -73,6 +75,11 @@ public final class Config {
 		showChunk = bool(p, "showChunk", showChunk);
 		fade = bool(p, "fade", fade);
 		groupLabels = bool(p, "groupLabels", groupLabels);
+		autoMine = bool(p, "autoMine", autoMine);
+		aimLock = bool(p, "aimLock", aimLock);
+		stopOnBase = bool(p, "stopOnBase", stopOnBase);
+		stripLength = (int) num(p, "stripLength", stripLength);
+		stripGap = (int) num(p, "stripGap", stripGap);
 		hiddenTypes = set(p.getProperty("hiddenTypes", ""));
 		proximityTypes = set(p.getProperty("proximityTypes", ""));
 		typeColors.clear();
@@ -95,6 +102,8 @@ public final class Config {
 				{"showWarnBox", showWarnBox}, {"showMarkers", showMarkers}, {"showArrows", showArrows},
 				{"showTracers", showTracers}, {"showRadar", showRadar}, {"showBases", showBases},
 				{"showChunk", showChunk}, {"fade", fade}, {"groupLabels", groupLabels},
+				{"autoMine", autoMine}, {"aimLock", aimLock}, {"stopOnBase", stopOnBase},
+				{"stripLength", stripLength}, {"stripGap", stripGap},
 				{"hiddenTypes", String.join(",", hiddenTypes)}, {"proximityTypes", String.join(",", proximityTypes)}};
 		for (Object[] v : values) p.setProperty((String) v[0], String.valueOf(v[1]));
 		typeColors.forEach((id, rgb) -> p.setProperty("color." + id, String.valueOf(rgb)));
