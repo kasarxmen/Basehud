@@ -1,27 +1,21 @@
 package dev.basehud;
 
-import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.OutputStream;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Properties;
 import java.util.function.DoubleConsumer;
 
 public class SettingsScreen extends Screen {
     private static final int BG = 0xF2080B10, CARD = 0xFF111821, HOVER = 0xFF18232F;
     private static final int BLUE = 0xFF2F81F7, GREEN = 0xFF2ECC71;
     private static final int TEXT = 0xFFE6EDF3, DIM = 0xFF7D8A99, OFF = 0xFF2A3441;
-    private static final int PW = 300, PH = 206, PER_PAGE = 12;
+    private static final int PW = 300, PH = 214, PER_PAGE = 12;
 
     private static final List<String> TYPES = List.of(
             "mob_spawner", "chest", "trapped_chest", "ender_chest", "barrel", "shulker_box",
@@ -33,10 +27,14 @@ public class SettingsScreen extends Screen {
             "end_crystal", "villager", "zombie_villager", "iron_golem", "chest_boat",
             "tamed_wolf", "tamed_cat", "tamed_parrot", "named_mob");
 
+    private static final int[] COLORS = {0x2F81F7, 0x2ECC71, 0x22D3EE, 0xFACC15, 0xF97316, 0xEF4444, 0xA855F7, 0xFFFFFF};
+
     private record Hit(int x, int y, int w, int h, boolean slider, DoubleConsumer action) {}
 
     private final List<Hit> hits = new ArrayList<>();
     private Hit dragging;
+    private EditBox search;
+    private String query = "";
     private int tab = 0, page = 0, mx, my;
 
     public SettingsScreen() {
@@ -44,11 +42,20 @@ public class SettingsScreen extends Screen {
     }
 
     @Override
+    protected void init() {
+        search = new EditBox(font, (width - PW) / 2 + 10, (height - PH) / 2 + 48, PW - 20, 16, Component.literal("Ara"));
+        search.setValue(query);
+        search.setResponder(v -> { query = v; page = 0; });
+        search.visible = tab == 2;
+        addRenderableWidget(search);
+    }
+
+    @Override
     public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
-        super.extractRenderState(g, mouseX, mouseY, delta);
         mx = mouseX;
         my = mouseY;
         hits.clear();
+        search.visible = tab == 2;
         int x = (width - PW) / 2, y = (height - PH) / 2;
 
         g.fill(x, y, x + PW, y + PH, BG);
@@ -56,43 +63,79 @@ public class SettingsScreen extends Screen {
         g.fill(x + PW / 2, y, x + PW, y + 2, GREEN);
         g.text(font, "BASE HUD", x + 10, y + 10, TEXT, false);
 
-        String[] tabs = {"Genel", "G\u00f6r\u00fcn\u00fcm", "Uyar\u0131lar"};
-        for (int i = 0; i < 3; i++) {
-            int n = i, tx = x + 10 + i * 94;
-            g.text(font, tabs[i], tx + (92 - font.width(tabs[i])) / 2, y + 28, tab == i ? TEXT : DIM, false);
-            g.fill(tx, y + 40, tx + 92, y + 41, tab == i ? BLUE : OFF);
-            hits.add(new Hit(tx, y + 24, 92, 18, false, v -> tab = n));
+        String[] tabs = {"Genel", "G\u00f6r\u00fcn\u00fcm", "Uyar\u0131lar", "Yerler"};
+        for (int i = 0; i < 4; i++) {
+            int n = i, tx = x + 10 + i * 71;
+            g.text(font, tabs[i], tx + (68 - font.width(tabs[i])) / 2, y + 28, tab == i ? TEXT : DIM, false);
+            g.fill(tx, y + 40, tx + 68, y + 41, tab == i ? BLUE : OFF);
+            hits.add(new Hit(tx, y + 24, 68, 18, false, v -> { tab = n; page = 0; setFocused(null); }));
         }
 
         int cx = x + 10, cy = y + 48, cw = PW - 20;
         if (tab == 0) {
-            slider(g, cx, cy, cw, "Ses seviyesi", 0, 100, Config.volume * 100, "%",
-                    v -> Config.volume = (float) (v / 100));
-            slider(g, cx, cy + 28, cw, "Uyar\u0131 mesafesi", 8, 128, Config.proximityRange, " blok",
-                    v -> Config.proximityRange = Math.round(v));
-            slider(g, cx, cy + 56, cw, "Acil mesafe", 3, 40, Config.urgentRange, " blok",
-                    v -> Config.urgentRange = Math.round(v));
-            toggle(g, cx, cy + 84, cw, "Uyar\u0131 sesi", Config.soundEnabled,
-                    () -> Config.soundEnabled = !Config.soundEnabled);
+            slider(g, cx, cy, cw, "Ses seviyesi", 0, 100, Config.volume * 100, "%", v -> Config.volume = (float) (v / 100));
+            slider(g, cx, cy + 26, cw, "Uyar\u0131 mesafesi", 8, 128, Config.proximityRange, " blok", v -> Config.proximityRange = Math.round(v));
+            slider(g, cx, cy + 52, cw, "Acil mesafe", 3, 40, Config.urgentRange, " blok", v -> Config.urgentRange = Math.round(v));
+            slider(g, cx, cy + 78, cw, "Base skoru e\u015fi\u011fi", 8, 100, Config.baseScore, "", v -> Config.baseScore = (int) Math.round(v));
+            slider(g, cx, cy + 104, cw, "G\u00fcvenli b\u00f6lge yar\u0131\u00e7ap\u0131", 16, 160, Config.safeRadius, " blok", v -> Config.safeRadius = (int) Math.round(v));
+            toggle(g, cx, cy + 132, 138, "Uyar\u0131 sesi", Config.soundEnabled, () -> Config.soundEnabled = !Config.soundEnabled);
+            toggle(g, cx + 142, cy + 132, 138, "T\u00fcre g\u00f6re ses", Config.typeSounds, () -> Config.typeSounds = !Config.typeSounds);
         } else if (tab == 1) {
-            toggle(g, cx, cy, cw, "Pasta grafikler", Config.showPies, () -> Config.showPies = !Config.showPies);
-            toggle(g, cx, cy + 22, cw, "Uyar\u0131 \u00e7ubuklar\u0131", Config.showBars, () -> Config.showBars = !Config.showBars);
-            toggle(g, cx, cy + 44, cw, "Bak\u0131lan kutusu", Config.showLookedAt, () -> Config.showLookedAt = !Config.showLookedAt);
-            toggle(g, cx, cy + 66, cw, "Yak\u0131nl\u0131k kutusu", Config.showWarnBox, () -> Config.showWarnBox = !Config.showWarnBox);
-            toggle(g, cx, cy + 88, cw, "Blok k\u00fcpleri", Config.showMarkers, () -> Config.showMarkers = !Config.showMarkers);
-            toggle(g, cx, cy + 110, cw, "Kenar oklar\u0131", Config.showArrows, () -> Config.showArrows = !Config.showArrows);
-        } else {
-            int pages = (TYPES.size() + PER_PAGE - 1) / PER_PAGE;
-            for (int i = page * PER_PAGE; i < Math.min(TYPES.size(), (page + 1) * PER_PAGE); i++) {
-                String id = TYPES.get(i);
-                int n = i - page * PER_PAGE;
-                toggle(g, cx + (n % 2) * 142, cy + (n / 2) * 21, 138, Scanner.pretty(id), warns(id), () -> flip(id));
+            String[] names = {"Grafikler", "\u00c7ubuklar", "Bak\u0131lan", "Yak\u0131nl\u0131k", "K\u00fcpler", "Oklar",
+                    "\u00c7izgiler", "Radar", "Base tespiti", "Chunk sayac\u0131", "Mesafe solmas\u0131", "Etiket grupla"};
+            boolean[] on = {Config.showPies, Config.showBars, Config.showLookedAt, Config.showWarnBox, Config.showMarkers,
+                    Config.showArrows, Config.showTracers, Config.showRadar, Config.showBases, Config.showChunk, Config.fade, Config.groupLabels};
+            Runnable[] flip = {() -> Config.showPies ^= true, () -> Config.showBars ^= true, () -> Config.showLookedAt ^= true,
+                    () -> Config.showWarnBox ^= true, () -> Config.showMarkers ^= true, () -> Config.showArrows ^= true,
+                    () -> Config.showTracers ^= true, () -> Config.showRadar ^= true, () -> Config.showBases ^= true,
+                    () -> Config.showChunk ^= true, () -> Config.fade ^= true, () -> Config.groupLabels ^= true};
+            for (int i = 0; i < names.length; i++) toggle(g, cx + (i % 2) * 142, cy + (i / 2) * 19, 138, names[i], on[i], flip[i]);
+            slider(g, cx, cy + 116, 138, "Opakl\u0131k", 10, 100, Config.panelOpacity * 100, "%", v -> Config.panelOpacity = (float) (v / 100));
+            slider(g, cx + 142, cy + 116, 138, "Radar", 32, 128, Config.radarRange, "m", v -> Config.radarRange = (int) Math.round(v));
+            button(g, cx, cy + 142, cw, "HUD'u fareyle ta\u015f\u0131", () -> { Config.save(); minecraft.setScreen(new MoveScreen(this)); });
+        } else if (tab == 2) {
+            String q = query.toLowerCase(java.util.Locale.ROOT).replace(' ', '_');
+            List<String> list = TYPES.stream().filter(id -> id.contains(q)).toList();
+            int pages = Math.max(1, (list.size() + PER_PAGE - 1) / PER_PAGE);
+            page = Math.floorMod(page, pages);
+            for (int i = page * PER_PAGE; i < Math.min(list.size(), (page + 1) * PER_PAGE); i++) {
+                String id = list.get(i);
+                int n = i - page * PER_PAGE, bx = cx + (n % 2) * 142, by = cy + 20 + (n / 2) * 19;
+                toggle(g, bx, by, 120, Scanner.pretty(id), warns(id), () -> flip(id));
+                Integer rgb = Config.typeColors.get(id);
+                g.fill(bx + 122, by, bx + 138, by + 18, rgb == null ? OFF : 0xFF000000 | rgb);
+                if (rgb == null) g.text(font, "A", bx + 127, by + 5, DIM, false);
+                hits.add(new Hit(bx + 122, by, 16, 18, false, v -> nextColor(id)));
             }
-            button(g, cx, cy + 130, 60, "<", () -> page = Math.floorMod(page - 1, pages));
-            button(g, cx + 64, cy + 130, 60, (page + 1) + " / " + pages, () -> {});
-            button(g, cx + 128, cy + 130, 60, ">", () -> page = Math.floorMod(page + 1, pages));
-            button(g, cx + 192, cy + 130, 88, "Hepsini a\u00e7", () -> Config.proximityTypes.clear());
+            button(g, cx, cy + 136, 50, "<", () -> page--);
+            button(g, cx + 54, cy + 136, 60, (page + 1) + " / " + pages, () -> {});
+            button(g, cx + 118, cy + 136, 50, ">", () -> page++);
+            button(g, cx + 172, cy + 136, 108, "Hepsini a\u00e7", () -> Config.proximityTypes.clear());
+        } else {
+            List<Places.Place> list = Places.here(minecraft, false);
+            int pages = Math.max(1, (list.size() + 5) / 6);
+            page = Math.floorMod(page, pages);
+            if (list.isEmpty()) g.text(font, "Kay\u0131t yok. Oyunda K tu\u015fuyla kaydet.", cx, cy + 6, DIM, false);
+            for (int i = page * 6; i < Math.min(list.size(), (page + 1) * 6); i++) {
+                Places.Place p = list.get(i);
+                int by = cy + (i - page * 6) * 20;
+                g.text(font, p.coords() + "  (skor " + p.score() + ")", cx, by + 5, TEXT, false);
+                button(g, cx + 182, by, 56, "Kopyala", () -> minecraft.keyboardHandler.setClipboard(p.coords()));
+                button(g, cx + 242, by, 38, "Sil", () -> { Places.all.remove(p); Places.save(); });
+            }
+            button(g, cx, cy + 136, 90, "Sayfa " + (page + 1) + "/" + pages, () -> page++);
+            button(g, cx + 94, cy + 136, 186, "Listeyi panoya kopyala", () -> minecraft.keyboardHandler.setClipboard(
+                    String.join("\n", list.stream().map(Places.Place::coords).toList())));
         }
+        super.extractRenderState(g, mouseX, mouseY, delta);
+    }
+
+    private static void nextColor(String id) {
+        Integer now = Config.typeColors.get(id);
+        int i = -1;
+        for (int n = 0; n < COLORS.length; n++) if (now != null && COLORS[n] == now) i = n;
+        if (i + 1 >= COLORS.length) Config.typeColors.remove(id);
+        else Config.typeColors.put(id, COLORS[i + 1]);
     }
 
     private boolean over(int x, int y, int w, int h) {
@@ -177,23 +220,8 @@ public class SettingsScreen extends Screen {
 
     @Override
     public void onClose() {
-        Path file = FabricLoader.getInstance().getConfigDir().resolve("basehud.properties");
-        Properties p = new Properties();
-        if (Files.exists(file)) {
-            try (InputStream in = Files.newInputStream(file)) { p.load(in); } catch (IOException ignored) {}
-        }
-        p.setProperty("volume", String.valueOf(Config.volume));
-        p.setProperty("soundEnabled", String.valueOf(Config.soundEnabled));
-        p.setProperty("proximityRange", String.valueOf(Config.proximityRange));
-        p.setProperty("urgentRange", String.valueOf(Config.urgentRange));
-        p.setProperty("showPies", String.valueOf(Config.showPies));
-        p.setProperty("showBars", String.valueOf(Config.showBars));
-        p.setProperty("showLookedAt", String.valueOf(Config.showLookedAt));
-        p.setProperty("showWarnBox", String.valueOf(Config.showWarnBox));
-        p.setProperty("showMarkers", String.valueOf(Config.showMarkers));
-        p.setProperty("showArrows", String.valueOf(Config.showArrows));
-        p.setProperty("proximityTypes", String.join(",", Config.proximityTypes));
-        try (OutputStream out = Files.newOutputStream(file)) { p.store(out, "Base Hud settings"); } catch (IOException ignored) {}
+        Config.save();
+        Scanner.invalidate();
         super.onClose();
     }
 }
