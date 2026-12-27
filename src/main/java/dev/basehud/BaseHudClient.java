@@ -39,6 +39,10 @@ public class BaseHudClient implements ClientModInitializer {
             while (settingsKey.consumeClick()) client.setScreen(new SettingsScreen());
             while (saveKey.consumeClick()) Places.saveBase(client);
             while (safeKey.consumeClick()) Places.toggleSafe(client);
+            while (mineKey.consumeClick()) AutoPilot.toggleMine(client);
+            while (lockKey.consumeClick()) AutoPilot.toggleLock();
+            Scanner.tick(client);
+            AutoPilot.tick(client);
         });
 
         HudElementRegistry.attachElementAfter(
