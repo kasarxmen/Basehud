@@ -302,4 +302,32 @@ public final class Scanner {
 	}
 
 	private static void add(Map<String, Group> map, String id, double dist, BlockPos pos) {
-		Group g = map.computeIfAbsent(id,
+		Group g = map.computeIfAbsent(id, Group::new);
+		g.count++;
+		if (dist < g.nearest) { g.nearest = dist; g.nearestPos = pos; }
+	}
+
+	/** Visible groups sorted by count (highest first), hidden types removed. */
+	public static List<Group> sorted(Map<String, Group> map) {
+		List<Group> l = new ArrayList<>();
+		for (Group g : map.values()) if (!Config.hiddenTypes.contains(g.id)) l.add(g);
+		l.sort(Comparator.comparingInt((Group g) -> g.count).reversed());
+		return l;
+	}
+
+	public static String pretty(String id) {
+		if (id.equals("mob_spawner")) return "Spawner";
+		StringBuilder sb = new StringBuilder();
+		for (String w : id.split("_")) {
+			if (w.isEmpty()) continue;
+			if (sb.length() > 0) sb.append(' ');
+			sb.append(w.substring(0, 1).toUpperCase(Locale.ROOT)).append(w.substring(1));
+		}
+		return sb.toString();
+	}
+
+	/** For the looked-at box: the group for a registry path (or null). */
+	public static Group find(Map<String, Group> map, String id) {
+		return map.get(id);
+	}
+}
