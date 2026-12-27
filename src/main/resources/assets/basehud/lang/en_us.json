@@ -1,5 +1,7 @@
 {
   "key.basehud.toggle": "Toggle Base HUD",
   "key.basehud.settings": "Base HUD Settings",
-  "key.category.basehud.main": "Base HUD"
+  "key.category.basehud.main": "Base HUD",
+  "key.basehud.save": "Save base location",
+  "key.basehud.safezone": "Toggle safe zone"
 }
