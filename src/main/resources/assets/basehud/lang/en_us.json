@@ -3,5 +3,7 @@
   "key.basehud.settings": "Base HUD Settings",
   "key.category.basehud.main": "Base HUD",
   "key.basehud.save": "Save base location",
-  "key.basehud.safezone": "Toggle safe zone"
+  "key.basehud.safezone": "Toggle safe zone",
+  "key.basehud.mine": "Start/stop strip mining",
+  "key.basehud.lock": "Lock onto base"
 }
