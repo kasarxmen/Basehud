@@ -7,70 +7,98 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
 
 /** config/basehud.properties - created with defaults on first start. */
 public final class Config {
-	public static double proximityRange = 128.0;
-	public static double urgentRange = 10.0;
+	public static double proximityRange = 128, urgentRange = 10;
 	public static int legendWarnCount = 20;
-	public static long scanIntervalMs = 500;
-	public static long soundCooldownMs = 1500;
-	public static long urgentCooldownMs = 400;
-	public static boolean soundEnabled = true;
-	public static float volume = 0.3f;
+	public static long scanIntervalMs = 500, soundCooldownMs = 1500, urgentCooldownMs = 400;
+	public static boolean soundEnabled = true, typeSounds = true;
+	public static float volume = 0.3f, panelOpacity = 0.7f;
 	public static boolean showPies = true, showBars = true, showLookedAt = true;
 	public static boolean showWarnBox = true, showMarkers = true, showArrows = true;
-	public static int offsetX = 0;
-	public static int offsetY = 4;
-	/** Comma separated type ids hidden from the pies, e.g. "item,painting". */
+	public static boolean showTracers = true, showRadar = true, showBases = true, showChunk = true;
+	public static boolean fade = true, groupLabels = true;
+	public static int offsetX = 0, offsetY = 4, baseScore = 20, safeRadius = 48, radarRange = 96;
 	public static Set<String> hiddenTypes = new HashSet<>();
-	/** Types that trigger the proximity warning. Empty = all tracked types. */
+	/** Empty = all tracked types warn. */
 	public static Set<String> proximityTypes = new HashSet<>();
+	/** Per type marker colour (RGB). Missing = colour by distance. */
+	public static final Map<String, Integer> typeColors = new HashMap<>();
 
 	private Config() {}
 
+	private static Path file() {
+		return FabricLoader.getInstance().getConfigDir().resolve("basehud.properties");
+	}
+
+	public static boolean warns(String id) {
+		return !hiddenTypes.contains(id) && (proximityTypes.isEmpty() || proximityTypes.contains(id));
+	}
+
 	public static void load() {
-		Path file = FabricLoader.getInstance().getConfigDir().resolve("basehud.properties");
 		Properties p = new Properties();
-		if (Files.exists(file)) {
-			try (InputStream in = Files.newInputStream(file)) { p.load(in); } catch (IOException ignored) {}
+		if (Files.exists(file())) {
+			try (InputStream in = Files.newInputStream(file())) { p.load(in); } catch (IOException ignored) {}
 		}
-		proximityRange = d(p, "proximityRange", proximityRange);
-		if (d(p, "configVersion", 1) < 2) proximityRange = 128.0; // old default 32 limited alerts to ~30 blocks
-		urgentRange = d(p, "urgentRange", urgentRange);
-		legendWarnCount = (int) d(p, "legendWarnCount", legendWarnCount);
-		scanIntervalMs = (long) d(p, "scanIntervalMs", scanIntervalMs);
-		soundCooldownMs = (long) d(p, "soundCooldownMs", soundCooldownMs);
-		urgentCooldownMs = (long) d(p, "urgentCooldownMs", urgentCooldownMs);
-		soundEnabled = Boolean.parseBoolean(p.getProperty("soundEnabled", String.valueOf(soundEnabled)));
-		offsetX = (int) d(p, "offsetX", offsetX);
-		offsetY = (int) d(p, "offsetY", offsetY);
-		volume = (float) d(p, "volume", volume);
-		showPies = Boolean.parseBoolean(p.getProperty("showPies", "true"));
-		showBars = Boolean.parseBoolean(p.getProperty("showBars", "true"));
-		showLookedAt = Boolean.parseBoolean(p.getProperty("showLookedAt", "true"));
-		showWarnBox = Boolean.parseBoolean(p.getProperty("showWarnBox", "true"));
-		showMarkers = Boolean.parseBoolean(p.getProperty("showMarkers", "true"));
-		showArrows = Boolean.parseBoolean(p.getProperty("showArrows", "true"));
+		if (num(p, "configVersion", 1) >= 2) proximityRange = num(p, "proximityRange", proximityRange);
+		urgentRange = num(p, "urgentRange", urgentRange);
+		legendWarnCount = (int) num(p, "legendWarnCount", legendWarnCount);
+		scanIntervalMs = (long) num(p, "scanIntervalMs", scanIntervalMs);
+		soundCooldownMs = (long) num(p, "soundCooldownMs", soundCooldownMs);
+		urgentCooldownMs = (long) num(p, "urgentCooldownMs", urgentCooldownMs);
+		volume = (float) num(p, "volume", volume);
+		panelOpacity = (float) num(p, "panelOpacity", panelOpacity);
+		offsetX = (int) num(p, "offsetX", offsetX);
+		offsetY = (int) num(p, "offsetY", offsetY);
+		baseScore = (int) num(p, "baseScore", baseScore);
+		safeRadius = (int) num(p, "safeRadius", safeRadius);
+		radarRange = (int) num(p, "radarRange", radarRange);
+		soundEnabled = bool(p, "soundEnabled", soundEnabled);
+		typeSounds = bool(p, "typeSounds", typeSounds);
+		showPies = bool(p, "showPies", showPies);
+		showBars = bool(p, "showBars", showBars);
+		showLookedAt = bool(p, "showLookedAt", showLookedAt);
+		showWarnBox = bool(p, "showWarnBox", showWarnBox);
+		showMarkers = bool(p, "showMarkers", showMarkers);
+		showArrows = bool(p, "showArrows", showArrows);
+		showTracers = bool(p, "showTracers", showTracers);
+		showRadar = bool(p, "showRadar", showRadar);
+		showBases = bool(p, "showBases", showBases);
+		showChunk = bool(p, "showChunk", showChunk);
+		fade = bool(p, "fade", fade);
+		groupLabels = bool(p, "groupLabels", groupLabels);
 		hiddenTypes = set(p.getProperty("hiddenTypes", ""));
 		proximityTypes = set(p.getProperty("proximityTypes", ""));
+		typeColors.clear();
+		for (String k : p.stringPropertyNames()) {
+			if (k.startsWith("color.")) typeColors.put(k.substring(6), (int) num(p, k, 0xFFFFFF));
+		}
+		save();
+	}
 
+	public static void save() {
+		Properties p = new Properties();
 		p.setProperty("configVersion", "2");
-		p.setProperty("proximityRange", String.valueOf(proximityRange));
-		p.setProperty("urgentRange", String.valueOf(urgentRange));
-		p.setProperty("legendWarnCount", String.valueOf(legendWarnCount));
-		p.setProperty("scanIntervalMs", String.valueOf(scanIntervalMs));
-		p.setProperty("soundCooldownMs", String.valueOf(soundCooldownMs));
-		p.setProperty("urgentCooldownMs", String.valueOf(urgentCooldownMs));
-		p.setProperty("soundEnabled", String.valueOf(soundEnabled));
-		p.setProperty("offsetX", String.valueOf(offsetX));
-		p.setProperty("offsetY", String.valueOf(offsetY));
-		p.setProperty("hiddenTypes", String.join(",", hiddenTypes));
-		p.setProperty("proximityTypes", String.join(",", proximityTypes));
-		try (OutputStream out = Files.newOutputStream(file)) { p.store(out, "Base Hud settings"); } catch (IOException ignored) {}
+		Object[][] values = {
+				{"proximityRange", proximityRange}, {"urgentRange", urgentRange}, {"legendWarnCount", legendWarnCount},
+				{"scanIntervalMs", scanIntervalMs}, {"soundCooldownMs", soundCooldownMs},
+				{"urgentCooldownMs", urgentCooldownMs}, {"volume", volume}, {"panelOpacity", panelOpacity},
+				{"offsetX", offsetX}, {"offsetY", offsetY}, {"baseScore", baseScore}, {"safeRadius", safeRadius},
+				{"radarRange", radarRange}, {"soundEnabled", soundEnabled}, {"typeSounds", typeSounds},
+				{"showPies", showPies}, {"showBars", showBars}, {"showLookedAt", showLookedAt},
+				{"showWarnBox", showWarnBox}, {"showMarkers", showMarkers}, {"showArrows", showArrows},
+				{"showTracers", showTracers}, {"showRadar", showRadar}, {"showBases", showBases},
+				{"showChunk", showChunk}, {"fade", fade}, {"groupLabels", groupLabels},
+				{"hiddenTypes", String.join(",", hiddenTypes)}, {"proximityTypes", String.join(",", proximityTypes)}};
+		for (Object[] v : values) p.setProperty((String) v[0], String.valueOf(v[1]));
+		typeColors.forEach((id, rgb) -> p.setProperty("color." + id, String.valueOf(rgb)));
+		try (OutputStream out = Files.newOutputStream(file())) { p.store(out, "Base Hud settings"); } catch (IOException ignored) {}
 	}
 
 	private static Set<String> set(String s) {
@@ -79,7 +107,11 @@ public final class Config {
 		return r;
 	}
 
-	private static double d(Properties p, String k, double def) {
+	private static boolean bool(Properties p, String k, boolean def) {
+		return Boolean.parseBoolean(p.getProperty(k, String.valueOf(def)));
+	}
+
+	private static double num(Properties p, String k, double def) {
 		try { return Double.parseDouble(p.getProperty(k, String.valueOf(def))); } catch (NumberFormatException e) { return def; }
 	}
 }
