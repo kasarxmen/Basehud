@@ -221,4 +221,69 @@ public final class Markers {
 			bz = NEAR;
 		}
 		double x1 = c.w / 2.0 * (1 + ax / (az * c.tanHalf * c.aspect));
-		double y1 = c.h / 2.0 * (1 -
+		double y1 = c.h / 2.0 * (1 - ay / (az * c.tanHalf));
+		double x2 = c.w / 2.0 * (1 + bx / (bz * c.tanHalf * c.aspect));
+		double y2 = c.h / 2.0 * (1 - by / (bz * c.tanHalf));
+		double[] s = clip(x1, y1, x2, y2, c.w, c.h);
+		if (s == null) return false;
+
+		bbox[0] = Math.min(bbox[0], (int) Math.min(s[0], s[2]));
+		bbox[1] = Math.min(bbox[1], (int) Math.min(s[1], s[3]));
+		bbox[2] = Math.max(bbox[2], (int) Math.max(s[0], s[2]));
+		bbox[3] = Math.max(bbox[3], (int) Math.max(s[1], s[3]));
+
+		line(g, s[0], s[1], s[2], s[3], glow, argb((int) (70 * pulse), rgb));
+		line(g, s[0], s[1], s[2], s[3], core, argb(255, rgb));
+		return true;
+	}
+
+	/** Liang-Barsky clipping of a line to the screen. Returns null if completely outside. */
+	private static double[] clip(double x1, double y1, double x2, double y2, int w, int h) {
+		double dx = x2 - x1, dy = y2 - y1, t0 = 0, t1 = 1;
+		double[] p = {-dx, dx, -dy, dy};
+		double[] q = {x1, w - x1, y1, h - y1};
+		for (int i = 0; i < 4; i++) {
+			if (p[i] == 0) {
+				if (q[i] < 0) return null;
+			} else {
+				double r = q[i] / p[i];
+				if (p[i] < 0) {
+					if (r > t1) return null;
+					if (r > t0) t0 = r;
+				} else {
+					if (r < t0) return null;
+					if (r < t1) t1 = r;
+				}
+			}
+		}
+		return new double[]{x1 + t0 * dx, y1 + t0 * dy, x1 + t1 * dx, y1 + t1 * dy};
+	}
+
+	/** Line made of small squares. */
+	private static void line(GuiGraphicsExtractor g, double x1, double y1, double x2, double y2, int thick, int argb) {
+		double dx = x2 - x1, dy = y2 - y1;
+		double len = Math.max(Math.abs(dx), Math.abs(dy));
+		int steps = Math.min(600, (int) Math.ceil(len / thick));
+		int half = thick / 2;
+		for (int i = 0; i <= steps; i++) {
+			double f = steps == 0 ? 0 : (double) i / steps;
+			int x = (int) Math.round(x1 + dx * f) - half;
+			int y = (int) Math.round(y1 + dy * f) - half;
+			g.fill(x, y, x + thick, y + thick, argb);
+		}
+	}
+
+	/** Filled triangle pointing along (ax, ay), tip at the front. */
+	private static void triangle(GuiGraphicsExtractor g, int px, int py, double ax, double ay, int s, int argb) {
+		double sx = -ay, sy = ax;
+		for (int y = -s; y <= s; y++) {
+			for (int x = -s; x <= s; x++) {
+				double u = x * ax + y * ay;
+				double v = x * sx + y * sy;
+				if (u > s || u < -s * 0.6) continue;
+				double t = (s - u) / (1.6 * s);
+				if (Math.abs(v) <= 0.7 * s * t) g.fill(px + x, py + y, px + x + 1, py + y + 1, argb);
+			}
+		}
+	}
+}
