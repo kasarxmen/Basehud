@@ -13,21 +13,28 @@ public class BaseHudClient implements ClientModInitializer {
     public static final String MOD_ID = "basehud";
     public static boolean enabled = true;
     private static KeyMapping toggleKey;
-    private static KeyMapping settingsKey;
+    private static KeyMapping settingsKey, saveKey, safeKey;
 
     @Override
     public void onInitializeClient() {
         Config.load();
+        Places.load();
 
         KeyMapping.Category category = KeyMapping.Category.register(Identifier.fromNamespaceAndPath(MOD_ID, "main"));
         toggleKey = KeyMappingHelper.registerKeyMapping(
                 new KeyMapping("key.basehud.toggle", InputConstants.Type.KEYSYM, 72, category));
         settingsKey = KeyMappingHelper.registerKeyMapping(
                 new KeyMapping("key.basehud.settings", InputConstants.Type.KEYSYM, 344, category));
+        saveKey = KeyMappingHelper.registerKeyMapping(
+                new KeyMapping("key.basehud.save", InputConstants.Type.KEYSYM, 75, category));
+        safeKey = KeyMappingHelper.registerKeyMapping(
+                new KeyMapping("key.basehud.safezone", InputConstants.Type.KEYSYM, 74, category));
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             while (toggleKey.consumeClick()) enabled = !enabled;
             while (settingsKey.consumeClick()) client.setScreen(new SettingsScreen());
+            while (saveKey.consumeClick()) Places.saveBase(client);
+            while (safeKey.consumeClick()) Places.toggleSafe(client);
         });
 
         HudElementRegistry.attachElementAfter(
