@@ -76,7 +76,25 @@ public final class Scanner {
 
 	public static Result result = new Result();
 	private static long lastScanMs = 0;
+	private static boolean showPlayers = readPlayers();
 
+	private static java.nio.file.Path playersFile() {
+		return net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().resolve("basehud-players.txt");
+	}
+
+	private static boolean readPlayers() {
+		try { return java.nio.file.Files.readString(playersFile()).trim().equals("true"); }
+		catch (java.io.IOException e) { return false; }
+	}
+
+	public static boolean showPlayers() { return showPlayers; }
+
+	public static void togglePlayers() {
+		showPlayers = !showPlayers;
+		invalidate();
+		try { java.nio.file.Files.writeString(playersFile(), String.valueOf(showPlayers)); }
+		catch (java.io.IOException ignored) {}
+	}
 	private Scanner() {}
 
 	private static ClientLevel lastLevel;
@@ -148,6 +166,14 @@ public final class Scanner {
 		// 2) Entities
 		for (Entity e : level.entitiesForRendering()) {
 			if (e == player || safe(e.getX(), e.getZ())) continue;
+						if (e instanceof Player other) {
+				if (showPlayers && !other.isSpectator()) {
+					r.targets.add(new Target("player", other.getName().getString(), other.distanceTo(player),
+							other.getX(), other.getY() + other.getBbHeight() / 2.0, other.getZ(),
+							other.getBbWidth() / 2.0, other.getBbHeight() / 2.0, 1));
+				}
+				continue;
+			}
 			String id = BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).getPath();
 			String group = null;
 			if (ENTITIES.contains(id) || id.endsWith("_chest_boat") || id.endsWith("_chest_raft")) {
@@ -246,7 +272,7 @@ public final class Scanner {
 			for (int i = 0; i < out.size() && !merged; i++) {
 				Target o = out.get(i);
 				double dx = o.x() - t.x(), dy = o.y() - t.y(), dz = o.z() - t.z();
-				if (o.id().equals(t.id()) && dx * dx + dy * dy + dz * dz <= 64) {
+					if (o.id().equals(t.id()) && !t.id().equals("player") && dx * dx + dy * dy + dz * dz <= 64) {
 					out.set(i, new Target(o.id(), o.name(), o.dist(), o.x(), o.y(), o.z(), o.hw(), o.hh(), o.count() + 1));
 					merged = true;
 				}
@@ -292,7 +318,7 @@ public final class Scanner {
 	}
 
 	private static boolean isPriority(String id) {
-		return id.equals("mob_spawner") || id.equals("armor_stand") || id.equals("hopper_minecart");
+			return id.equals("player") || id.equals("mob_spawner") || id.equals("armor_stand") || id.equals("hopper_minecart");
 	}
 
 	private static void target(Result r, String id, double dist, double x, double y, double z, double hw, double hh) {
