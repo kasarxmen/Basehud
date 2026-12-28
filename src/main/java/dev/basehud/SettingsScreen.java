@@ -116,8 +116,8 @@ public class SettingsScreen extends Screen {
             slider(g, cx, cy + 22, cw, "\u015eerit uzunlu\u011fu", 8, 128, Config.stripLength, " blok", v -> Config.stripLength = (int) Math.round(v));
             slider(g, cx, cy + 48, cw, "\u015eerit aral\u0131\u011f\u0131", 2, 6, Config.stripGap, " blok", v -> Config.stripGap = (int) Math.round(v));
             toggle(g, cx, cy + 74, cw, "Base bulunca dur", Config.stopOnBase, () -> Config.stopOnBase = !Config.stopOnBase);
-            toggle(g, cx, cy + 96, cw, "Base'e ni\u015fan kilidi (B)", Config.aimLock, () -> Config.aimLock = !Config.aimLock);
-            g.text(font, "Sunucularda ban sebebi olabilir.", cx, cy + 124, DIM, false);
+            toggle(g, cx, cy + 118, cw, "Free cam (V)", Freecam.allowed(), Freecam::toggleAllowed);
+            g.text(font, "Sunucularda ban sebebi olabilir.", cx, cy + 142, DIM, false);
         } else {
             List<Places.Place> list = Places.here(minecraft, false);
             int pages = Math.max(1, (list.size() + 5) / 6);
