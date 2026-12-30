@@ -76,6 +76,7 @@ public final class Scanner {
 
 	public static Result result = new Result();
 	private static long lastScanMs = 0;
+
 	private static boolean showPlayers = readPlayers();
 
 	private static java.nio.file.Path playersFile() {
@@ -95,9 +96,9 @@ public final class Scanner {
 		try { java.nio.file.Files.writeString(playersFile(), String.valueOf(showPlayers)); }
 		catch (java.io.IOException ignored) {}
 	}
+
 	private Scanner() {}
 
-	private static ClientLevel lastLevel;
 	private static List<Places.Place> safeZones = List.of();
 
 	/** Rescan on the next frame. */
@@ -119,7 +120,6 @@ public final class Scanner {
 		Player player = mc.player;
 		Result r = new Result();
 		if (level == null || player == null) { result = r; return; }
-		if (level != lastLevel) { lastLevel = level; blockCache = new ArrayList<>(); lastBlockScanMs = 0; }
 		safeZones = Places.here(mc, true);
 		List<BlockHit> found = new ArrayList<>();
 
@@ -147,14 +147,9 @@ public final class Scanner {
 			}
 		}
 
-		// 1b) Block-state scan: finds chests/spawners/etc. even if the server hides their block entity data
-		boolean moved = pcx != lastPcx || pcz != lastPcz;
-		if (moved || now - lastBlockScanMs > 2500) {
-			lastBlockScanMs = now;
-			lastPcx = pcx; lastPcz = pcz;
-			scanBlocks(level, pcx, pcz, radius);
-		}
-		for (BlockHit h : blockCache) {
+		// 1b) Block-state results, filled a few chunks per tick by scanStep
+		if (level != scanLevel) chunkHits.clear();
+		for (List<BlockHit> hits : chunkHits.values()) for (BlockHit h : hits) {
 			BlockPos p = h.pos();
 			if (seen.contains(p.asLong()) || safe(p.getX(), p.getZ())) continue;
 			found.add(h);
@@ -166,7 +161,7 @@ public final class Scanner {
 		// 2) Entities
 		for (Entity e : level.entitiesForRendering()) {
 			if (e == player || safe(e.getX(), e.getZ())) continue;
-						if (e instanceof Player other) {
+			if (e instanceof Player other) {
 				if (showPlayers && !other.isSpectator()) {
 					r.targets.add(new Target("player", other.getName().getString(), other.distanceTo(player),
 							other.getX(), other.getY() + other.getBbHeight() / 2.0, other.getZ(),
@@ -210,9 +205,10 @@ public final class Scanner {
 	private record BlockHit(String id, BlockPos pos) {}
 
 	private static Map<Block, String> blockIds;
-	private static List<BlockHit> blockCache = new ArrayList<>();
-	private static long lastBlockScanMs = 0;
-	private static int lastPcx = Integer.MIN_VALUE, lastPcz = Integer.MIN_VALUE;
+	private static final int CHUNKS_PER_TICK = 24;
+	private static final Map<Long, List<BlockHit>> chunkHits = new HashMap<>();
+	private static ClientLevel scanLevel;
+	private static int cursor = 0;
 
 	private static String classify(String p) {
 		if (p.equals("spawner")) return "mob_spawner";
@@ -236,32 +232,55 @@ public final class Scanner {
 		return blockIds;
 	}
 
-	private static void scanBlocks(ClientLevel level, int pcx, int pcz, int radius) {
+	/** Call once per client tick: scans the next few chunks instead of all of them at once. */
+	public static void scanStep(Minecraft mc) {
+		ClientLevel level = mc.level;
+		if (level == null || mc.player == null) return;
+		if (level != scanLevel) { scanLevel = level; chunkHits.clear(); cursor = 0; }
+
+		int pcx = mc.player.blockPosition().getX() >> 4;
+		int pcz = mc.player.blockPosition().getZ() >> 4;
+		int radius = Math.max(2, mc.options.getEffectiveRenderDistance());
+		int side = radius * 2 + 1;
+
+		for (int n = 0; n < CHUNKS_PER_TICK; n++) {
+			if (cursor >= side * side) {
+				cursor = 0;
+				// forget chunks that are now out of range
+				chunkHits.keySet().removeIf(k -> Math.abs((int) (k >> 32) - pcx) > radius
+						|| Math.abs((int) k.longValue() - pcz) > radius);
+			}
+			int cx = pcx - radius + cursor % side;
+			int cz = pcz - radius + cursor / side;
+			cursor++;
+			long key = ((long) cx << 32) | (cz & 0xFFFFFFFFL);
+			LevelChunk chunk = level.getChunkSource().getChunkNow(cx, cz);
+			List<BlockHit> hits = chunk == null ? List.of() : scanChunk(level, chunk, cx, cz);
+			if (hits.isEmpty()) chunkHits.remove(key);
+			else chunkHits.put(key, hits);
+		}
+	}
+
+	private static List<BlockHit> scanChunk(ClientLevel level, LevelChunk chunk, int cx, int cz) {
 		Map<Block, String> ids = blockIds();
 		Predicate<BlockState> tracked = st -> ids.containsKey(st.getBlock());
 		List<BlockHit> out = new ArrayList<>();
 		int minY = level.getMinY();
-		for (int cx = pcx - radius; cx <= pcx + radius && out.size() < 6000; cx++) {
-			for (int cz = pcz - radius; cz <= pcz + radius; cz++) {
-				LevelChunk chunk = level.getChunkSource().getChunkNow(cx, cz);
-				if (chunk == null) continue;
-				LevelChunkSection[] secs = chunk.getSections();
-				for (int i = 0; i < secs.length; i++) {
-					LevelChunkSection sec = secs[i];
-					if (sec == null || sec.hasOnlyAir() || !sec.maybeHas(tracked)) continue;
-					int baseY = minY + i * 16;
-					for (int y = 0; y < 16; y++) {
-						for (int z = 0; z < 16; z++) {
-							for (int x = 0; x < 16; x++) {
-								String id = ids.get(sec.getBlockState(x, y, z).getBlock());
-								if (id != null) out.add(new BlockHit(id, new BlockPos((cx << 4) + x, baseY + y, (cz << 4) + z)));
-							}
-						}
+		LevelChunkSection[] secs = chunk.getSections();
+		for (int i = 0; i < secs.length; i++) {
+			LevelChunkSection sec = secs[i];
+			if (sec == null || sec.hasOnlyAir() || !sec.maybeHas(tracked)) continue;
+			int baseY = minY + i * 16;
+			for (int y = 0; y < 16; y++) {
+				for (int z = 0; z < 16; z++) {
+					for (int x = 0; x < 16; x++) {
+						String id = ids.get(sec.getBlockState(x, y, z).getBlock());
+						if (id != null && out.size() < 500) out.add(new BlockHit(id, new BlockPos((cx << 4) + x, baseY + y, (cz << 4) + z)));
 					}
 				}
 			}
 		}
-		blockCache = out;
+		return out;
 	}
 
 	/** Merges targets of one type within 8 blocks into the first (nearest) one. */
@@ -272,7 +291,7 @@ public final class Scanner {
 			for (int i = 0; i < out.size() && !merged; i++) {
 				Target o = out.get(i);
 				double dx = o.x() - t.x(), dy = o.y() - t.y(), dz = o.z() - t.z();
-					if (o.id().equals(t.id()) && !t.id().equals("player") && dx * dx + dy * dy + dz * dz <= 64) {
+				if (o.id().equals(t.id()) && !t.id().equals("player") && dx * dx + dy * dy + dz * dz <= 64) {
 					out.set(i, new Target(o.id(), o.name(), o.dist(), o.x(), o.y(), o.z(), o.hw(), o.hh(), o.count() + 1));
 					merged = true;
 				}
@@ -318,7 +337,7 @@ public final class Scanner {
 	}
 
 	private static boolean isPriority(String id) {
-			return id.equals("player") || id.equals("mob_spawner") || id.equals("armor_stand") || id.equals("hopper_minecart");
+		return id.equals("player") || id.equals("mob_spawner") || id.equals("armor_stand") || id.equals("hopper_minecart");
 	}
 
 	private static void target(Result r, String id, double dist, double x, double y, double z, double hw, double hh) {
