@@ -60,9 +60,10 @@ public final class Markers {
 		Cam c = new Cam();
 		c.w = mc.getWindow().getGuiScaledWidth();
 		c.h = mc.getWindow().getGuiScaledHeight();
-		c.eye = mc.player.getEyePosition();
-		double yaw = Math.toRadians(mc.player.getYRot());
-		double pitch = Math.toRadians(mc.player.getXRot());
+		net.minecraft.client.Camera view = mc.gameRenderer.getMainCamera();
+c.eye = view.position();
+double yaw = Math.toRadians(view.yRot());
+double pitch = Math.toRadians(view.xRot());
 		// forward, right, up vectors (Minecraft: yaw 0 = south, 90 = west)
 		c.fx = -Math.sin(yaw) * Math.cos(pitch);
 		c.fy = -Math.sin(pitch);
@@ -73,7 +74,7 @@ public final class Markers {
 		c.ux = c.ry * c.fz - c.rz * c.fy;
 		c.uy = c.rz * c.fx - c.rx * c.fz;
 		c.uz = c.rx * c.fy - c.ry * c.fx;
-		c.tanHalf = Math.tan(Math.toRadians(mc.options.fov().get()) / 2.0);
+		c.tanHalf = Math.tan(Math.toRadians(view.getFov()) / 2.0);
 		c.aspect = (double) c.w / c.h;
 
 		long now = System.currentTimeMillis();
