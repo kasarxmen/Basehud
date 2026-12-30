@@ -80,8 +80,8 @@ public final class Freecam {
 		Config.showArrows = arrows;
 		Config.showTracers = tracers;
 		if (mc.player != null) {
-			mc.player.input = new KeyboardInput(mc.options);
-			mc.setCameraEntity(mc.player);
+		mc.player.input = new KeyboardInput(mc.options);
+		mc.setCameraEntity(mc.player);
 		}
 		Places.say("Free cam kapal\u0131");
 	}
