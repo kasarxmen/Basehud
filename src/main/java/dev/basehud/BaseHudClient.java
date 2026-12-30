@@ -47,6 +47,7 @@ public class BaseHudClient implements ClientModInitializer {
                 Freecam.toggle(client);
             }
             Scanner.tick(client);
+            Scanner.scanStep(client); 
             if (!Freecam.active()) AutoPilot.tick(client);
         });
 
